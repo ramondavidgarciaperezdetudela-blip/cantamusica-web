@@ -1,0 +1,384 @@
+// Fuentes de música con licencia o con API oficial
+export const APP_NAME = 'CantaMusica';
+let AUDIUS = 'https://api.audius.co/v1';
+
+// Si el punto de entrada principal de Audius falla, se pide la lista de servidores y se usa uno
+async function audiusFetch(path, fetchFn) {
+  try { const r = await fetchFn(AUDIUS + path); if (r.ok) return r; } catch {}
+  const hosts = await (await fetchFn('https://api.audius.co')).json();
+  const list = hosts.data || [];
+  for (const h of list.slice(0, 3)) {
+    try { const r = await fetchFn(h + '/v1' + path); if (r.ok) { AUDIUS = h + '/v1'; return r; } } catch {}
+  }
+  throw new Error('Audius no responde');
+}
+
+// JSONP: plan B para el catálogo de Apple cuando el navegador bloquea la petición normal
+export function jsonp(url) {
+  return new Promise((res, rej) => {
+    const cb = '__cmjsonp' + Math.random().toString(36).slice(2);
+    const s = document.createElement('script');
+    const done = () => { delete window[cb]; s.remove(); };
+    window[cb] = j => { done(); res(j); };
+    s.onerror = () => { done(); rej(new Error('JSONP falló')); };
+    setTimeout(() => { if (window[cb]) { done(); rej(new Error('Tiempo agotado')); } }, 10000);
+    s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
+    document.head.append(s);
+  });
+}
+
+// Audius: canciones completas que los propios artistas suben para escucha gratuita
+export async function searchAudius(q, fetchFn = fetch) {
+  const r = await audiusFetch(`/tracks/search?query=${encodeURIComponent(q)}&app_name=${APP_NAME}`, fetchFn);
+  const j = await r.json();
+  return (j.data || []).filter(t => t.is_streamable !== false).slice(0, 25).map(t => ({
+    id: 'audius:' + t.id,
+    title: t.title,
+    artist: t.user?.name || '',
+    duration: t.duration || 0,
+    artwork: t.artwork?.['480x480'] || t.artwork?.['150x150'] || '',
+    album: t.album || '',
+    stream: `${AUDIUS}/tracks/${t.id}/stream?app_name=${APP_NAME}`,
+    download: (t.downloadable || t.is_downloadable) ? `${AUDIUS}/tracks/${t.id}/download?app_name=${APP_NAME}` : '',
+    source: 'Audius',
+    full: true,
+    downloadable: true,   // se guarda dentro de la app para escuchar sin conexión
+    fileExport: !!(t.downloadable || t.is_downloadable),   // el artista permite bajar el archivo original
+  }));
+}
+
+// Catálogo de Apple (iTunes Search API): fragmentos oficiales de 30 segundos
+export async function searchItunes(q, fetchFn = fetch) {
+  const url = `https://itunes.apple.com/search?media=music&entity=song&limit=25&country=es&term=${encodeURIComponent(q)}`;
+  let j;
+  try { const r = await fetchFn(url); if (!r.ok) throw new Error(); j = await r.json(); }
+  catch (e) { if (typeof document === 'undefined') throw new Error('iTunes no responde'); j = await jsonp(url); }
+  return (j.results || []).filter(t => t.previewUrl).map(t => ({
+    id: 'itunes:' + t.trackId,
+    title: t.trackName,
+    artist: t.artistName,
+    duration: Math.round((t.trackTimeMillis || 0) / 1000),
+    artwork: (t.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
+    album: t.collectionName || '',
+    collectionId: t.collectionId,
+    stream: t.previewUrl,
+    source: 'Vista previa 30 s',
+    full: false,
+    downloadable: false,
+  }));
+}
+
+// YouTube: búsqueda con la API oficial; se reproduce con el reproductor oficial incrustado
+export function cleanYTTitle(title, channel) {
+  const t = title.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+  const clean = t.replace(/\((official|oficial|video|lyric|letra|audio|hd|4k|visualizer)[^)]*\)|\[(official|oficial|video|lyric|letra|audio|hd|4k)[^\]]*\]/gi, '').replace(/\s+/g, ' ').trim();
+  const m = clean.match(/^(.+?)\s+[-–]\s+(.+)$/);
+  const noFeat = x => x.replace(/\s+[(\[]?(ft\.?|feat\.?|featuring)\s.*$/i, '').trim();
+  return m ? { artist: m[1].trim(), title: noFeat(m[2]) } : { artist: (channel || '').replace(/\s*-\s*Topic$/, '').replace(/VEVO$/, ''), title: clean };
+}
+export async function searchYouTube(q, apiKey, fetchFn = fetch) {
+  if (!apiKey) return [];
+  const r = await fetchFn(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=15&q=${encodeURIComponent(q)}&key=${encodeURIComponent(apiKey)}`);
+  if (!r.ok) throw new Error('YouTube respondió con error ' + r.status);
+  const j = await r.json();
+  return (j.items || []).filter(it => it.id?.videoId).map(it => ({
+    id: 'yt:' + it.id.videoId,
+    videoId: it.id.videoId,
+    ...cleanYTTitle(it.snippet.title, it.snippet.channelTitle),
+    album: '',
+    duration: 0,
+    artwork: it.snippet.thumbnails?.high?.url || it.snippet.thumbnails?.default?.url || '',
+    source: 'YouTube',
+    full: true,
+    downloadable: false,
+  }));
+}
+
+// YouTube sin clave: se buscan los vídeos en servidores públicos de Piped e Invidious (solo los datos:
+// título, artista e identificador) y la canción suena entera con el reproductor oficial de YouTube.
+const PIPED = ['https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.private.coffee', 'https://pipedapi.r4fo.com'];
+const INVIDIOUS = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yewtu.be', 'https://invidious.f5.si', 'https://iv.ggtyler.dev'];
+let ytFreeLast = null;   // último servidor que respondió bien
+async function getJSON(url, fetchFn, ms = 7000) {
+  // En la app nativa se usa la conexión del propio móvil (sin las limitaciones del navegador)
+  const http = typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
+  if (http && fetchFn === fetch) {
+    const r = await http.get({ url, connectTimeout: ms, readTimeout: ms });
+    if (r.status >= 400) throw new Error('HTTP ' + r.status);
+    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+  }
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => ctl?.abort(), ms);
+  try { const r = await fetchFn(url, ctl ? { signal: ctl.signal } : undefined); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(timer); }
+}
+const ytItem = (videoId, title, channel, secs, thumb) => ({
+  id: 'yt:' + videoId, videoId, ...cleanYTTitle(title || '', channel || ''), album: '', duration: secs || 0,
+  artwork: thumb || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, source: 'YouTube', full: true, downloadable: false,
+});
+const isSong = t => !t.duration || (t.duration >= 60 && t.duration <= 900);   // fuera directos y vídeos de horas
+async function pipedSearch(base, q, fetchFn) {
+  const j = await getJSON(`${base}/search?q=${encodeURIComponent(q)}&filter=music_songs`, fetchFn);
+  let items = (j.items || []).filter(i => i.url?.includes('watch?v='));
+  if (!items.length) items = ((await getJSON(`${base}/search?q=${encodeURIComponent(q)}&filter=videos`, fetchFn)).items || []).filter(i => i.url?.includes('watch?v='));
+  return items.map(i => ytItem(i.url.split('v=')[1].split('&')[0], i.title, i.uploaderName, i.duration, i.thumbnail));
+}
+async function invidiousSearch(base, q, fetchFn) {
+  const j = await getJSON(`${base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`, fetchFn);
+  return (Array.isArray(j) ? j : []).filter(v => v.videoId).map(v => ytItem(v.videoId, v.title, v.author, v.lengthSeconds, `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`));
+}
+export async function searchYouTubeFree(q, fetchFn = fetch) {
+  const tries = [...PIPED.map(b => ['p', b]), ...INVIDIOUS.map(b => ['i', b])];
+  if (ytFreeLast) tries.unshift(ytFreeLast);
+  let lastErr;
+  for (const [kind, base] of tries) {
+    try {
+      const list = (kind === 'p' ? await pipedSearch(base, q, fetchFn) : await invidiousSearch(base, q, fetchFn)).filter(isSong);
+      if (list.length) { ytFreeLast = [kind, base]; return list.slice(0, 15); }
+    } catch (e) { lastErr = e; }
+  }
+  if (lastErr) throw new Error('YouTube no responde ahora');
+  return [];
+}
+
+// Internet Archive: música con licencia libre o de dominio público (Creative Commons, netlabels,
+// conciertos autorizados, discos de 78 rpm). Canciones enteras que se pueden descargar en MP3.
+export async function searchArchive(q, fetchFn = fetch) {
+  const query = `(${q}) AND mediatype:(audio) AND (licenseurl:* OR collection:(netlabels OR etree OR georgeblood OR freemusicarchive))`;
+  const j = await getJSON(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(query)}&fl[]=identifier&fl[]=title&fl[]=creator&rows=6&output=json`, fetchFn, 8000);
+  const docs = j.response?.docs || [];
+  const words = normalize(q).split(' ').filter(w => w.length > 2);
+  const per = await Promise.allSettled(docs.map(async d => {
+    const m = await getJSON(`https://archive.org/metadata/${encodeURIComponent(d.identifier)}`, fetchFn, 8000);
+    const files = (m.files || []).filter(f => /mp3/i.test(f.format || '') || /\.mp3$/i.test(f.name || ''));
+    const scoreF = f => words.filter(w => normalize(`${f.title || ''} ${f.name}`).includes(w)).length;
+    return files.sort((a, b) => scoreF(b) - scoreF(a)).slice(0, 2).map(f => {
+      const url = `https://archive.org/download/${encodeURIComponent(d.identifier)}/${f.name.split('/').map(encodeURIComponent).join('/')}`;
+      const len = String(f.length || '').includes(':') ? f.length.split(':').reduce((a, x) => a * 60 + +x, 0) : Math.round(+f.length || 0);
+      return {
+        id: `ia:${d.identifier}/${f.name}`, title: f.title || f.name.replace(/\.mp3$/i, '').replace(/^\d+[\s._-]*/, ''),
+        artist: f.creator || f.artist || [].concat(d.creator || m.metadata?.creator || '')[0] || '', album: f.album || [].concat(d.title || '')[0],
+        duration: len, artwork: `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`,
+        stream: url, download: url, source: 'Internet Archive', full: true, downloadable: true, fileExport: true,
+      };
+    });
+  }));
+  return per.flatMap(x => x.status === 'fulfilled' ? x.value : []).filter(t => !t.duration || t.duration >= 45).slice(0, 10);
+}
+
+// ccMixter: canciones con licencia Creative Commons, descarga directa en MP3 y sin clave
+export async function searchCcMixter(q, fetchFn = fetch) {
+  const j = await getJSON(`https://ccmixter.org/api/query?f=json&limit=10&search_type=all&search=${encodeURIComponent(q)}`, fetchFn, 8000);
+  return (Array.isArray(j) ? j : []).map(u => {
+    const f = (u.files || []).find(x => /mpeg|mp3/i.test(x.file_format_info?.mime_type || '') || /\.mp3$/i.test(x.file_name || x.download_url || '')) || {};
+    if (!f.download_url) return null;
+    const secs = String(f.file_format_info?.ps || '').split(':').reduce((a, x) => a * 60 + (+x || 0), 0);
+    return {
+      id: 'ccm:' + u.upload_id, title: u.upload_name, artist: u.user_real_name || u.user_name || '', album: 'ccMixter',
+      duration: secs, artwork: u.user_avatar_url || '', stream: f.download_url, download: f.download_url,
+      source: 'ccMixter', license: u.license_name || '', full: true, downloadable: true, fileExport: true,
+    };
+  }).filter(Boolean);
+}
+
+// Spotify: catálogo completo para buscar; el audio se busca después en una fuente que se pueda reproducir
+export async function searchSpotify(q, token, fetchFn = fetch) {
+  if (!token) return [];
+  const r = await fetchFn(`https://api.spotify.com/v1/search?type=track&limit=15&q=${encodeURIComponent(q)}`, { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) throw new Error('Spotify respondió con error ' + r.status);
+  const j = await r.json();
+  return (j.tracks?.items || []).map(t => ({
+    id: 'sp:' + t.id,
+    title: t.name,
+    artist: t.artists?.[0]?.name || '',
+    album: t.album?.name || '',
+    duration: Math.round((t.duration_ms || 0) / 1000),
+    artwork: t.album?.images?.[0]?.url || '',
+    source: 'Spotify',
+    full: false,
+    needsMatch: true,
+    downloadable: false,
+  }));
+}
+
+// Deezer: catálogo enorme sin clave ni registro, con carátulas y vistas previas de 30 s
+export async function searchDeezer(q, fetchFn = fetch) {
+  const url = `https://api.deezer.com/search?limit=25&q=${encodeURIComponent(q)}`;
+  let j;
+  try { const r = await fetchFn(url); if (!r.ok) throw new Error(); j = await r.json(); }
+  catch (e) { if (typeof document === 'undefined') throw new Error('Deezer no responde'); j = await jsonp(url + '&output=jsonp'); }
+  return (j.data || []).filter(t => t.readable !== false).map(t => ({
+    id: 'dz:' + t.id,
+    title: t.title_short || t.title,
+    artist: t.artist?.name || '',
+    album: t.album?.title || '',
+    duration: t.duration || 0,
+    artwork: t.album?.cover_xl || t.album?.cover_big || '',
+    albumId: t.album?.id ? 'dz:' + t.album.id : '',
+    stream: t.preview || '',
+    source: 'Vista previa 30 s',
+    full: false,
+    downloadable: false,
+  })).filter(t => t.stream);
+}
+
+// Une resultados de todas las fuentes y quita repetidos, dejando primero las canciones completas
+// En modo "solo canciones completas" una vista previa no se reproduce nunca: queda como ficha del catálogo
+// (carátula, álbum, duración) y al darle a Play se busca la canción entera en otra fuente.
+export function toFullOnly(t) {
+  if (t.full || t.local || t.missing) return t;
+  const { stream, ...rest } = t;
+  if (t.needsMatch && !stream) return t;   // Spotify y similares: ya se buscan completas
+  return { ...rest, previewStream: stream || t.previewStream, source: 'Se busca completa', needsMatch: true, downloadable: false };
+}
+export function mergeResults(lists, fullOnly = false) {
+  if (fullOnly) lists = lists.map(l => l.map(toFullOnly));
+  const seen = new Set(), out = [];
+  const rank = t => t.full ? 2 : t.needsMatch ? 1 : 0;   // completa, luego Spotify (se completa al reproducir), luego vista previa
+  const all = lists.flat().sort((a, b) => rank(b) - rank(a));
+  for (const t of all) {
+    const k = normalize(t.artist) + '|' + normalize(t.title);
+    if (!t.full && seen.has(k)) continue;
+    seen.add(k); out.push(t);
+  }
+  return out;
+}
+
+export async function searchAll(q, fetchFn = fetch, opts = {}) {
+  const jobs = [searchAudius(q, fetchFn), searchDeezer(q, fetchFn), searchItunes(q, fetchFn)];
+  if (opts.archive !== false) jobs.push(searchArchive(q, fetchFn), searchCcMixter(q, fetchFn));
+  if (opts.ytKey) jobs.unshift(searchYouTube(q, opts.ytKey, fetchFn));
+  else if (opts.ytFree !== false) jobs.unshift(searchYouTubeFree(q, fetchFn));
+  if (opts.spToken) jobs.push(searchSpotify(q, opts.spToken, fetchFn));
+  const res = await Promise.allSettled(jobs);
+  if (res.every(x => x.status === 'rejected')) throw new Error('No hay conexión con los buscadores. Revisa tu conexión a internet.');
+  return mergeResults(res.map(x => x.status === 'fulfilled' ? x.value : []), !!opts.fullOnly);
+}
+
+// Enlaces para abrir la canción en las apps donde ya tienes la sesión iniciada
+export function openInLinks(t) {
+  const q = encodeURIComponent(`${t.artist || ''} ${t.title || ''}`.trim());
+  return [
+    { name: 'YouTube Music', url: `https://music.youtube.com/search?q=${q}` },
+    { name: 'YouTube', url: `https://www.youtube.com/results?search_query=${q}` },
+    { name: 'Spotify', url: `https://open.spotify.com/search/${q}` },
+    { name: 'Amazon Music', url: `https://music.amazon.es/search/${q}` },
+    { name: 'Apple Music', url: `https://music.apple.com/es/search?term=${q}` },
+  ];
+}
+
+// Reconocimiento de canciones tipo Shazam con AudD (necesita clave propia)
+export async function recognize(blob, apiToken, fetchFn = fetch) {
+  // Sin clave AudD permite unas pocas consultas gratis al día; con clave no hay ese límite
+  const fd = new FormData();
+  if (apiToken) fd.append('api_token', apiToken);
+  fd.append('return', 'apple_music,spotify');
+  fd.append('file', blob, 'muestra.' + (blob.type.includes('mp4') ? 'm4a' : 'webm'));
+  const r = await fetchFn('https://api.audd.io/', { method: 'POST', body: fd });
+  const j = await r.json();
+  if (j.status !== 'success') {
+    if (j.error?.error_code === 901) throw new Error('Se han acabado los reconocimientos gratis de hoy. Mañana vuelve a funcionar, o pon una clave de AudD en Opciones avanzadas.');
+    throw new Error(j.error?.error_message || 'No se pudo reconocer la canción');
+  }
+  const x = j.result;
+  if (!x) return null;
+  const am = x.apple_music || {}, sp = x.spotify || {};
+  const artwork = am.artwork?.url ? am.artwork.url.replace('{w}', '600').replace('{h}', '600') : (sp.album?.images?.[0]?.url || '');
+  return {
+    id: 'rec:' + (am.isrc || sp.external_ids?.isrc || x.artist + x.title),
+    title: x.title, artist: x.artist, album: x.album || am.albumName || '',
+    duration: Math.round((am.durationInMillis || sp.duration_ms || 0) / 1000),
+    artwork, source: 'Reconocida', full: false, needsMatch: true, downloadable: false,
+    stream: am.previews?.[0]?.url || '',
+  };
+}
+
+// Busca la mejor coincidencia para una canción importada (artista + título)
+export function normalize(s) {
+  return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\(.*?\)|\[.*?\]/g, '').replace(/feat\..*$/, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+export function score(cand, want) {
+  const wt = normalize(want.title), wa = normalize(want.artist);
+  const ct = normalize(cand.title), ca = normalize(cand.artist);
+  let s = 0;
+  if (ct === wt) s += 3; else if (ct.includes(wt) || wt.includes(ct)) s += 2;
+  if (wa && (ca === wa)) s += 2; else if (wa && (ca.includes(wa) || wa.includes(ca))) s += 1;
+  if (cand.full) s += 0.5;
+  return s;
+}
+export async function matchTrack(want, fetchFn = fetch, opts = {}) {
+  const list = (await searchAll(`${want.artist} ${want.title}`.trim(), fetchFn, opts).catch(() => [])).filter(c => !c.needsMatch && (c.full || !opts.fullOnly));
+  let best = null, bestS = 1.9;
+  for (const c of list) {
+    let s = score(c, want);
+    // Si se conoce la duración, se prefiere la versión que dura lo mismo (no un directo ni un remix)
+    if (want.duration && c.duration) s -= Math.min(1.5, Math.abs(want.duration - c.duration) / 40);
+    if (s > bestS) { best = c; bestS = s; }
+  }
+  return best;
+}
+
+// Letras sincronizadas de LRCLIB (base de datos abierta)
+export async function fetchLyrics(track, fetchFn = fetch) {
+  const p = new URLSearchParams({ track_name: track.title, artist_name: track.artist || '' });
+  if (track.duration) p.set('duration', String(Math.round(track.duration)));
+  let r = await fetchFn('https://lrclib.net/api/get?' + p);
+  if (r.ok) { const j = await r.json(); if (j.syncedLyrics || j.plainLyrics) return j; }
+  r = await fetchFn('https://lrclib.net/api/search?q=' + encodeURIComponent(`${track.artist} ${track.title}`));
+  if (!r.ok) return null;
+  const arr = await r.json();
+  return pickLyrics(arr, track);
+}
+
+// De varias letras posibles, la sincronizada cuya duración se parece más a la canción que suena
+export function pickLyrics(arr, track) {
+  if (!Array.isArray(arr) || !arr.length) return null;
+  const d = track?.duration || 0;
+  const cost = x => (x.syncedLyrics ? 0 : 1000) + (d && x.duration ? Math.abs(x.duration - d) : 30);
+  return arr.slice().sort((a, b) => cost(a) - cost(b))[0];
+}
+
+// ¿Tiene letra para karaoke? (preferiblemente sincronizada)
+export async function hasLyrics(track, fetchFn = fetch) {
+  const j = await fetchLyrics(track, fetchFn);
+  return !!(j && (j.syncedLyrics || j.plainLyrics));
+}
+
+// Busca la carátula del álbum en el catálogo de Apple cuando la fuente no trae ninguna
+export async function findCover(want, fetchFn = fetch) {
+  try {
+    const list = await searchItunes(`${want.artist} ${want.title}`.trim(), fetchFn);
+    let best = null, bestS = 1.9;
+    for (const c of list) { const s = score(c, want); if (s > bestS && c.artwork) { best = c; bestS = s; } }
+    return best ? { artwork: best.artwork, album: best.album } : null;
+  } catch { return null; }
+}
+
+// Todas las canciones de un álbum (Deezer, sin clave). Se marcan para buscar la versión completa al sonar.
+export async function albumTracks(albumId, base = {}, fetchFn = fetch) {
+  const id = String(albumId).replace(/^dz:/, '');
+  const url = `https://api.deezer.com/album/${id}/tracks?limit=100`;
+  let j;
+  try { const r = await fetchFn(url); if (!r.ok) throw new Error(); j = await r.json(); }
+  catch (e) { if (typeof document === 'undefined') throw new Error('Deezer no responde'); j = await jsonp(url + '&output=jsonp'); }
+  return (j.data || []).map(t => ({
+    id: 'dz:' + t.id, title: t.title_short || t.title, artist: t.artist?.name || base.artist || '',
+    album: base.album || '', albumId: 'dz:' + id, artwork: base.artwork || '', duration: t.duration || 0,
+    stream: t.preview || '', source: 'Vista previa 30 s', full: false, needsMatch: true, downloadable: false,
+  }));
+}
+
+// Versión ligera de las carátulas para el modo de ahorro de datos
+export function smallArtwork(url) {
+  return (url || '').replace('600x600bb', '200x200bb').replace('1000x1000', '250x250').replace('480x480', '150x150');
+}
+
+// Lista de éxitos de Deezer (sin clave): se usa en el juego "Adivina la canción"
+export async function chartTracks(fetchFn = fetch) {
+  const url = 'https://api.deezer.com/chart/0/tracks?limit=60';
+  let j;
+  try { const r = await fetchFn(url); if (!r.ok) throw new Error(); j = await r.json(); }
+  catch (e) { if (typeof document === 'undefined') throw new Error('Deezer no responde'); j = await jsonp(url + '&output=jsonp'); }
+  return (j.data || []).filter(t => t.preview).map(t => ({ title: t.title_short || t.title, artist: t.artist?.name || '', stream: t.preview, artwork: t.album?.cover_big || '' }));
+}

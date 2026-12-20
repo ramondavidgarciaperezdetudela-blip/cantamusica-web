@@ -1,0 +1,139 @@
+// Importación de playlists: texto libre, CSV (Exportify, TuneMyMusic, Soundiiz), YouTube y Spotify
+
+export function splitArtistTitle(s) {
+  const clean = s
+    .replace(/\((official|oficial)[^)]*\)|\[(official|oficial)[^\]]*\]/gi, '')
+    .replace(/\((lyrics?|letra|audio|video|videoclip|hd|4k)[^)]*\)|\[(lyrics?|letra|audio|video|hd|4k)[^\]]*\]/gi, '')
+    .replace(/\s+/g, ' ').trim();
+  const m = clean.match(/^(.+?)\s+[-–]\s+(.+)$/);
+  if (m) return { artist: m[1].trim(), title: m[2].trim() };
+  return { artist: '', title: clean };
+}
+
+export function parseTextList(text) {
+  return text.split(/\r?\n/).map(l => l.replace(/^\s*\d+[.)]\s*/, '').trim())
+    .filter(Boolean).map(splitArtistTitle);
+}
+
+export function parseCSVRows(text) {
+  const rows = []; let row = []; let cell = ''; let q = false;
+  const sep = detectSeparator(text);
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+
+function detectSeparator(text) {
+  const first = text.split(/\r?\n/)[0] || '';
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  let q = false;
+  for (const c of first) { if (c === '"') q = !q; else if (!q && c in counts) counts[c]++; }
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][1] > 0
+    ? Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0] : ',';
+}
+
+const TITLE_KEYS = ['track name', 'track', 'title', 'titulo', 'título', 'song', 'cancion', 'canción', 'name', 'nombre'];
+const ARTIST_KEYS = ['artist name(s)', 'artist name', 'artist', 'artists', 'artista', 'artistas', 'interprete', 'intérprete'];
+
+export function parseCSV(text) {
+  const rows = parseCSVRows(text);
+  if (!rows.length) return [];
+  const header = rows[0].map(h => h.trim().toLowerCase());
+  const find = keys => { for (const k of keys) { const i = header.indexOf(k); if (i >= 0) return i; } return -1; };
+  const ti = find(TITLE_KEYS), ai = find(ARTIST_KEYS);
+  if (ti < 0) return parseTextList(rows.map(r => r.join(' - ')).join('\n'));
+  return rows.slice(1).map(r => ({
+    title: (r[ti] || '').trim(),
+    artist: ai >= 0 ? (r[ai] || '').split(/[;,]/)[0].trim() : ''
+  })).filter(x => x.title);
+}
+
+export function extractYouTubePlaylistId(input) {
+  const m = String(input).match(/[?&]list=([\w-]+)/);
+  if (m) return m[1];
+  return /^[\w-]{12,}$/.test(input.trim()) ? input.trim() : null;
+}
+
+export function extractSpotifyPlaylistId(input) {
+  const m = String(input).match(/playlist[/:]([A-Za-z0-9]{22})/);
+  if (m) return m[1];
+  return /^[A-Za-z0-9]{22}$/.test(input.trim()) ? input.trim() : null;
+}
+
+export async function importYouTube(playlistUrl, apiKey, fetchFn = fetch) {
+  const id = extractYouTubePlaylistId(playlistUrl);
+  if (!id) throw new Error('No reconozco el enlace de la playlist de YouTube.');
+  if (!apiKey) throw new Error('Falta la clave de la API de YouTube (Ajustes).');
+  const out = []; let page = '';
+  do {
+    const url = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${id}&key=${encodeURIComponent(apiKey)}${page ? '&pageToken=' + page : ''}`;
+    const r = await fetchFn(url);
+    if (!r.ok) throw new Error('YouTube respondió con error ' + r.status);
+    const j = await r.json();
+    for (const it of j.items || []) {
+      const t = it.snippet?.title;
+      if (!t || t === 'Deleted video' || t === 'Private video') continue;
+      const parsed = splitArtistTitle(t);
+      if (!parsed.artist) parsed.artist = (it.snippet.videoOwnerChannelTitle || '').replace(/\s*-\s*Topic$/, '');
+      out.push(parsed);
+    }
+    page = j.nextPageToken || '';
+  } while (page && out.length < 1000);
+  return out;
+}
+
+// Spotify con el flujo oficial PKCE (no necesita servidor)
+function b64url(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export async function spotifyLogin(clientId) {
+  if (!clientId) throw new Error('Falta el Client ID de Spotify (Ajustes).');
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  localStorage.setItem('sp_verifier', verifier);
+  const redirect = location.origin + location.pathname;
+  const p = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect,
+    code_challenge_method: 'S256', code_challenge: challenge, scope: 'playlist-read-private playlist-read-collaborative' });
+  location.href = 'https://accounts.spotify.com/authorize?' + p;
+}
+export async function spotifyHandleRedirect(clientId) {
+  const code = new URLSearchParams(location.search).get('code');
+  if (!code || !clientId) return false;
+  const body = new URLSearchParams({ client_id: clientId, grant_type: 'authorization_code', code,
+    redirect_uri: location.origin + location.pathname, code_verifier: localStorage.getItem('sp_verifier') || '' });
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', body,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+  history.replaceState(null, '', location.pathname);
+  if (!r.ok) throw new Error('Spotify no aceptó el inicio de sesión.');
+  const j = await r.json();
+  localStorage.setItem('sp_token', j.access_token);
+  localStorage.setItem('sp_expires', String(Date.now() + j.expires_in * 1000));
+  return true;
+}
+export async function importSpotify(playlistUrl, fetchFn = fetch) {
+  const id = extractSpotifyPlaylistId(playlistUrl);
+  if (!id) throw new Error('No reconozco el enlace de la playlist de Spotify.');
+  const token = localStorage.getItem('sp_token');
+  if (!token || Date.now() > +localStorage.getItem('sp_expires')) throw new Error('Inicia sesión en Spotify primero.');
+  const out = [];
+  let url = `https://api.spotify.com/v1/playlists/${id}/tracks?limit=100&fields=items(track(name,artists(name),duration_ms)),next`;
+  while (url) {
+    const r = await fetchFn(url, { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) throw new Error('Spotify respondió con error ' + r.status);
+    const j = await r.json();
+    for (const it of j.items || []) if (it.track) out.push({ title: it.track.name, artist: it.track.artists?.[0]?.name || '' });
+    url = j.next;
+  }
+  return out;
+}

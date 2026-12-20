@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CantaMusica</title>
+<meta name="theme-color" content="#14121f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CantaMusica">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <button id="hdrAvatar" class="avatar hdr-avatar" aria-label="Tu foto y tu nombre"><img alt="" hidden><span>C</span></button>
+  <h1><img id="appLogo" src="icons/icon-192.png" alt="">CantaMusica</h1>
+  <div class="top-right"><span id="netState" class="pill"></span><button id="lookBtn" class="look-btn" aria-label="Cambiar el aspecto de la app"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c.8 0 1.5-.7 1.5-1.5 0-.4-.2-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Aspecto</span></button><button id="patryckBtn" class="patryck-btn" aria-label="Hablar con PATRYCK, el asistente"><span class="p-ava">P</span>PATRYCK</button></div>
+</header>
+
+<main>
+  <div id="restoreBanner" class="card restore-banner" hidden>
+    <strong>¿Ya tenías CantaMusica?</strong>
+    <p class="hint">Si borraste la app, tus playlists y favoritas siguen guardadas en el móvil, en Descargas/CantaMusica/copia-cantamusica.json. Tócalo para recuperarlas. Si la guardaste en Google Drive, elígela desde Drive.</p>
+    <div class="row"><label class="btn primary file-btn"><span>Recuperar mis listas</span><input id="restoreFile2" type="file" accept=".json,.cantamusica,application/json" hidden></label><button id="restoreSkip" class="btn">Empezar de cero</button></div>
+  </div>
+  <!-- Inicio -->
+  <section id="view-home" class="view active">
+    <div class="home-top">
+      <button id="avatarBtn" class="avatar" aria-label="Tu foto y tu nombre"><img id="avatarImg" alt="" hidden><span id="avatarIni">C</span></button>
+      <div class="round-btns"><button id="homeLook" class="round-btn" aria-label="Cambiar el aspecto de la app"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c.8 0 1.5-.7 1.5-1.5 0-.4-.2-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg></button><button id="homePatryck" class="round-btn p-round" aria-label="Hablar con PATRYCK, el asistente">P</button><button id="homeSearch" class="round-btn" aria-label="Buscar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 9.5 16a6.5 6.5 0 0 0 4.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg></button><button id="homeBell" class="round-btn" aria-label="Novedades"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><i id="bellDot" class="bell-dot" hidden></i></button></div>
+    </div>
+    <div class="home-head">
+      <h2 id="homeHello">Hola</h2>
+      <div id="homeChips" class="chips pill-chips"><button type="button" class="chip on" data-hf="all">Todo</button><button type="button" class="chip" data-hf="artists">Nuevos artistas</button><button type="button" class="chip" data-hf="top">Éxitos</button><button type="button" class="chip" data-hf="releases">Destacados</button><button type="button" class="chip" data-hf="podcasts">Podcasts</button><button type="button" class="chip" data-hf="live">Radio FM</button></div>
+      <div class="home-sec" data-hs="foryou"><h3>Para ti</h3><div id="forYou" class="hscroll foryou"></div></div>
+      <div class="home-sec" data-hs="top"><div class="row between"><h3>Popular</h3><button id="topMore" class="link-btn">Ver todo</button></div><ul id="homeTop" class="tracks compact"></ul><button id="topPlay" class="btn small primary">Escuchar el top</button></div>
+      <div class="home-stats" data-hs="all">
+        <button id="streakCard" class="stat-card streak" aria-label="Racha de días escuchando música"><span class="stat-ic">&#9733;</span><b id="streakNum">0</b><span>días seguidos</span><small id="streakBest"></small><small id="streakGift" class="gift-line"></small></button>
+        <button id="chipsCard" class="stat-card chips-card" aria-label="Tus fichas y el ranking"><span class="stat-ic">&#9679;</span><b id="chipsNum">0</b><span>fichas</span><small id="chipsLevel"></small></button>
+      </div>
+    </div>
+    <div class="home-tiles" data-hs="all">
+      <button class="tile" id="tileDj"><b>Sala DJ</b><span>Platos, pads y luces</span></button>
+      <button class="tile" id="tileLive"><b>Radio FM</b><span>Emisoras en directo</span></button>
+      <button class="tile" id="tileWrap"><b>Tu resumen</b><span>Tu año y tus meses</span></button>
+      <button class="tile" id="tileBlend"><b>Mezcla con amigos</b><span>Junta vuestros gustos</span></button>
+      <button class="tile" id="tileRadio"><b>Radio</b><span>Canciones como la que suena</span></button>
+      <button class="tile" id="tileMonth"><b>Tu último mes</b><span>Lo que has escuchado</span></button>
+      <button class="tile" id="tileRank"><b>Ranking</b><span>Fichas y amigos</span></button>
+      <button class="tile" id="tileCode"><b>Pasar listas</b><span>Código o QR para otro móvil</span></button>
+    </div>
+    <div class="home-sec" id="irrSec" hidden><div class="row between"><h3>Tus canciones irresistibles</h3><button id="irrPlay" class="link-btn">Escuchar</button></div><p class="hint">Las que no paras de poner este mes.</p><ul id="homeIrr" class="tracks compact"></ul></div>
+    <div class="home-sec" id="genreSec" data-hs="all"><h3>Estilos destacados</h3><div id="homeGenres" class="hscroll genres"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" data-hs="releases"><div class="row between"><h3>Lanzamientos destacados</h3><button class="btn small" data-reload="releases">Actualizar</button></div><div id="homeReleases" class="hscroll"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" data-hs="artists"><h3>Mejores artistas</h3><div id="homeArtists" class="hscroll"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" id="albumSec" data-hs="releases"><h3>Mejores álbumes</h3><div id="bestAlbums" class="hscroll"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" id="plSec" data-hs="top"><h3>Mejores playlists</h3><div id="bestPlaylists" class="hscroll"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" id="followSec" data-hs="artists"><div class="row between"><h3>Cuentas a seguir</h3><button id="followMine" class="link-btn">Siguiendo</button></div><p class="hint">Artistas parecidos a los que escuchas. Al seguirlos, sus novedades salen en tu feed.</p><div id="followList" class="hscroll follows"><p class="hint">Escucha algunas canciones y te recomiendo a quién seguir.</p></div></div>
+    <div class="home-sec" id="podSec" data-hs="podcasts"><h3>Podcasts</h3>
+      <form id="podForm" class="search"><input id="podQ" type="search" placeholder="Busca un podcast" aria-label="Busca un podcast"><button class="btn primary">Buscar</button></form>
+      <div id="podList" class="hscroll"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" data-hs="all" id="feedSec"><h3>Feed</h3><div id="homeFeed" class="feed"></div></div>
+    <div class="home-sec" id="monthSec" data-hs="all"><div class="row between"><h3>Escuchado el último mes</h3><button id="monthPlay" class="btn small">Escuchar</button></div><p id="monthSummary" class="hint"></p><ul id="homeMonth" class="tracks compact"></ul></div>
+    <div class="home-sec" id="liveSec" data-hs="live">
+      <h3>Radio FM y emisoras en directo</h3>
+      <form id="liveForm" class="search"><input id="liveQ" type="search" placeholder="Busca una emisora" aria-label="Busca una emisora"><button class="btn primary">Buscar</button></form>
+      <div id="liveChips" class="chips"><button type="button" class="chip on" data-live="pais">Mi país</button><button type="button" class="chip" data-live="pop">Pop</button><button type="button" class="chip" data-live="rock">Rock</button><button type="button" class="chip" data-live="dance">Dance</button><button type="button" class="chip" data-live="latin">Latina</button><button type="button" class="chip" data-live="jazz">Jazz</button><button type="button" class="chip" data-live="news">Noticias</button></div>
+      <ul id="liveList" class="tracks"></ul>
+    </div>
+  </section>
+
+  <!-- Sala DJ -->
+  <section id="view-dj" class="view dj-room">
+    <div class="dj-lights" id="djLights"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="row between"><h2>Sala DJ</h2><button id="djBack" class="btn small">Volver a Inicio</button></div>
+    <p class="hint">Mezcla con los dos platos, dispara sonidos con los pads y marca el ritmo. Las luces siguen la música que suena.</p>
+    <div class="dj-now"><img id="djArt" alt="" src="icons/icon-192.png"><div><b id="djSong">Nada sonando</b><span id="djBpm">-- BPM</span></div><button id="djTap" class="btn">Marcar ritmo</button></div>
+    <div class="row"><button id="djDecks" class="btn primary">Abrir los platos del mezclador</button><button id="djAuto" class="btn">Mix automático</button></div>
+    <div class="card dj-fuse" id="djFuse"><h3>Fusionar canciones</h3><p class="hint">La que suena se mezcla con la siguiente durante los segundos que tú elijas: una baja mientras la otra sube.</p>
+      <label class="dj-fuse-row">Segundos de fusión <input id="djFuseSecs" type="range" min="1" max="30" step="1" value="6" aria-label="Segundos de fusión"> <b id="djFuseTxt">6 s</b></label>
+      <label class="switch-row"><input type="checkbox" id="djFuseAuto"> Fusionar siempre al pasar de canción</label>
+      <div class="row"><button id="djFuseNow" class="btn primary">Fusionar ya con la siguiente</button></div>
+      <p id="djFuseNote" class="hint"></p></div>
+    <h3>Pads</h3>
+    <div id="djPads" class="dj-pads">
+      <button data-pad="bombo">Bombo</button><button data-pad="caja">Caja</button><button data-pad="palmas">Palmas</button><button data-pad="platillo">Platillo</button>
+      <button data-pad="sirena">Sirena</button><button data-pad="laser">Láser</button><button data-pad="subida">Subida</button><button data-pad="scratch">Scratch</button>
+    </div>
+    <h3>Efectos sobre la canción</h3>
+    <div id="djFx" class="chips"><button type="button" class="chip on" data-fx="none">Sin efecto</button><button type="button" class="chip" data-fx="grave">Solo graves</button><button type="button" class="chip" data-fx="agudo">Solo agudos</button><button type="button" class="chip" data-fx="telefono">Teléfono</button></div>
+  </section>
+
+  <!-- Buscar -->
+  <section id="view-search" class="view">
+    <div id="guide" class="card guide" hidden>
+      <div class="row between"><h3>Dónde está cada cosa</h3><button id="guideClose" class="btn">Entendido</button></div>
+      <ul>
+        <li><strong>Reconocer una canción (tipo Shazam):</strong> botón azul "¿Qué canción suena?", aquí debajo.</li>
+        <li><strong>Aleatorio:</strong> en cada lista de canciones (búsqueda, playlists y Descargadas), botón "Aleatorio". <strong>Repetir</strong> (no, todas, esta) en la pantalla de reproducción. <strong>Tocadiscos:</strong> botón del disco en la barra de abajo.</li>
+        <li><strong>Temporizador de apagado:</strong> barra de abajo, botón "Apagar".</li>
+        <li><strong>Calidad y ecualizador:</strong> barra de abajo, botón "Sonido".</li>
+        <li><strong>Editar nombre e imagen:</strong> botón "Editar" de cada canción, o toca su carátula. En una lista, botón "Editar" de arriba para cambiar el orden, el nombre y la portada.</li>
+        <li><strong>Descargar:</strong> botón "Descargar" en las canciones que lo permiten, o "Exportar" en una lista para bajarlas todas.</li>
+        <li><strong>Álbum entero:</strong> botón "Álbum" en los resultados.</li>
+        <li><strong>Karaoke y combates:</strong> botón "Karaoke" del reproductor.</li>
+      </ul>
+    </div>
+    <form id="searchForm" class="searchbar" role="search">
+      <input id="q" type="search" placeholder="Busca una canción o artista" autocomplete="off" aria-label="Buscar canciones">
+      <button type="submit" class="btn primary">Buscar</button>
+    </form>
+    <label class="dl-filter"><input id="onlyDl" type="checkbox"> Solo canciones para descargar en MP3 (Audius, Internet Archive, Free Music Archive y ccMixter)</label>
+    <button id="ytSearchBtn" type="button" class="btn yt-btn"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4a2.5 2.5 0 0 0-1.8 1.8C2 8.8 2 12 2 12s0 3.2.4 4.8a2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8c.4-1.6.4-4.8.4-4.8s0-3.2-.4-4.8zM10 15V9l5.2 3L10 15z"/></svg> Buscar solo en YouTube</button>
+    <div class="recognize">
+      <button id="recognizeBtn" class="shazam" aria-label="Reconocer la canción que suena">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+      </button>
+      <div class="rec-txt"><strong>¿Qué canción suena?</strong><span id="recStatus" class="hint">Toca y acerca el móvil a la música</span></div>
+      <button id="humBtn" class="btn hum-btn" aria-label="Buscar una canción tarareando"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg> Tararear</button>
+    </div>
+    <p class="hint">Busca en internet sin registrarte y escucha las canciones enteras: Audius (se pueden descargar) y YouTube con su reproductor oficial (enteras con internet). Las canciones del catálogo de Deezer y Apple buscan solas su versión completa al darle a Play.</p>
+    <p class="hint dl-help"><strong>Para descargar:</strong> las canciones con el botón rosa "Descargar MP3" se guardan en tu móvil (carpeta Música o la tarjeta SD, lo eliges en Ajustes). Las de YouTube se escuchan enteras, se añaden a tus listas con "+ Lista" y con "Otra app" pasas el enlace a un programa externo.</p>
+    <div id="albumBar" class="card albumbar" hidden>
+      <strong id="albumName"></strong>
+      <div class="row"><button id="albumPlay" class="btn primary">Escuchar álbum</button><button id="albumSave" class="btn">Guardar como lista</button></div>
+      <p class="hint">Con "Repetir: todas" en la barra de abajo se repite el álbum entero.</p>
+    </div>
+    <div id="resTools" class="list-tools" hidden><button id="resPlay" class="btn primary">Reproducir todas</button><button id="resShuffle" class="btn shuf-btn" aria-pressed="false">Aleatorio</button></div>
+    <ul id="results" class="tracks"></ul>
+  </section>
+
+  <!-- Playlists -->
+  <section id="view-playlists" class="view">
+    <div id="plLists">
+      <h2 class="lib-title">Tu biblioteca</h2>
+      <div id="libChips" class="chips pill-chips"><button type="button" class="chip on" data-lf="all">Todo</button><button type="button" class="chip" data-lf="fav">Favoritas</button><button type="button" class="chip" data-lf="pl">Playlists</button><button type="button" class="chip" data-lf="dl">Descargas</button></div>
+      <ul id="libSongs" class="tracks compact"></ul>
+      <button id="mixOpen" class="btn primary mix-open"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 3h2v7H4V3zm0 11h2v7H4v-7zM2 10h6v2H2v-2zm9-7h2v3h-2V3zm0 7h2v11h-2V10zM9 6h6v2H9V6zm9-3h2v11h-2V3zm0 15h2v3h-2v-3zm-2-4h6v2h-6v-2z"/></svg><span>Mezclador: haz tu mix</span></button>
+      <div class="row between lib-fav"><h2>Mis favoritas</h2><button id="newFavBtn" class="btn">Nuevo apartado</button></div>
+      <ul id="favLists" class="cards lib-fav"></ul>
+      <div class="row between lib-pl"><h2>Mis playlists</h2><button id="newPlBig" class="btn primary">+ Nueva playlist</button></div>
+      <div class="row lib-pl">
+        <input id="newPlName" placeholder="Nombre de la nueva playlist" aria-label="Nombre de la playlist">
+        <button id="newPlBtn" class="btn primary">Crear</button>
+      </div>
+      <ul id="playlists" class="cards lib-pl"></ul>
+    </div>
+    <div id="plDetail" hidden>
+      <div class="plhead">
+        <button id="plCoverBtn" class="plcover" aria-label="Cambiar portada de la playlist"><img id="plCover" alt=""><span>Cambiar portada</span></button>
+        <div>
+          <button id="plBack" class="btn">Volver</button>
+          <h2 class="pl-title-row"><span id="plTitle"></span><button id="plRenameBtn" class="ic pen-ic" aria-label="Cambiar el nombre de la playlist" title="Cambiar el nombre"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></h2>
+          <div class="row">
+            <button id="plPlay" class="btn primary">Reproducir</button>
+            <button id="plShuffle" class="btn shuf-btn" aria-pressed="false">Aleatorio</button>
+            <button id="plEdit" class="btn pen-btn"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg> <span>Editar</span></button>
+            <button id="plCollab" class="btn">Colaborar</button>
+            <button id="plExport" class="btn">Exportar</button>
+            <button id="plDelete" class="btn danger">Borrar</button>
+          </div>
+        </div>
+      </div>
+      <div id="plEditBar" class="card" hidden>
+        <label>Nombre <input id="plRename"></label>
+        <label>Ordenar
+          <select id="plSort"><option value="">Elige un orden...</option><option value="title">Por título</option><option value="artist">Por artista</option><option value="reverse">Invertir el orden</option></select></label>
+        <p class="hint">Arrastra cada canción desde el asa de la izquierda o usa las flechas para ponerlas en el orden que quieras. Toca una carátula para cambiarla por una imagen tuya.</p>
+      </div>
+      <ul id="plTracks" class="tracks"></ul>
+    </div>
+  </section>
+
+  <!-- Importar -->
+  <section id="view-import" class="view">
+    <h2>Importar playlists</h2>
+    <div class="card">
+      <h3>Pegar lista o subir CSV</h3>
+      <p class="hint">Sirve para Spotify, YouTube Music, Amazon Music, Apple Music y otros: exporta tu playlist con TuneMyMusic, Soundiiz o Exportify y sube el CSV, o pega una canción por línea con el formato "Artista - Título".</p>
+      <input id="impName" placeholder="Nombre de la playlist importada" aria-label="Nombre de la playlist importada">
+      <textarea id="impText" rows="6" placeholder="Queen - Bohemian Rhapsody&#10;Rosalía - Despechá&#10;Estopa - Como Camarón"></textarea>
+      <div class="row">
+        <label class="btn file">Subir archivo (CSV, M3U, TXT o copia)<input id="impFile" type="file" accept=".csv,.txt,.m3u,.m3u8,.json,.cantamusica,text/csv,text/plain" hidden></label>
+        <button id="impTextBtn" class="btn primary">Importar</button>
+      </div>
+    </div>
+    <details class="card">
+      <summary>Importar con enlace de YouTube o Spotify (opcional, necesita claves)</summary>
+    <div>
+      <h3>YouTube (API oficial)</h3>
+      <input id="ytUrl" placeholder="Enlace de la playlist de YouTube" aria-label="Enlace de YouTube">
+      <button id="ytBtn" class="btn primary">Importar de YouTube</button>
+    </div>
+    <div>
+      <h3>Spotify (API oficial)</h3>
+      <div class="row">
+        <button id="spLogin" class="btn">Iniciar sesión en Spotify</button>
+        <span id="spState" class="hint"></span>
+      </div>
+      <input id="spUrl" placeholder="Enlace de la playlist de Spotify" aria-label="Enlace de Spotify">
+      <button id="spBtn" class="btn primary">Importar de Spotify</button>
+    </div>
+    </details>
+    <div id="impProgress" class="card" hidden>
+      <h3>Buscando las canciones...</h3>
+      <progress id="impBar" max="100" value="0"></progress>
+      <p id="impMsg" class="hint"></p>
+    </div>
+  </section>
+
+  <!-- Descargas -->
+  <section id="view-downloads" class="view">
+    <h2>Canciones descargadas</h2>
+    <button id="mixOpen2" class="btn primary mix-open"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 3h2v7H4V3zm0 11h2v7H4v-7zM2 10h6v2H2v-2zm9-7h2v3h-2V3zm0 7h2v11h-2V10zM9 6h6v2H9V6zm9-3h2v11h-2V3zm0 15h2v3h-2v-3zm-2-4h6v2h-6v-2z"/></svg><span>Mezclador: haz tu mix</span></button>
+    <div class="dl-summary card">
+      <div><strong id="dlCount">0 canciones</strong><span id="dlSize"></span></div>
+      <div class="row">
+        <button id="dlPlayAll" class="btn primary">Reproducir todas</button>
+        <button id="dlShuffleAll" class="btn shuf-btn" aria-pressed="false">Aleatorio</button>
+      </div>
+    </div>
+    <div class="dl-tools">
+      <input id="dlSearch" type="search" placeholder="Buscar en mis descargas" aria-label="Buscar en mis descargas">
+      <select id="dlSort" aria-label="Ordenar">
+        <option value="recientes">Más recientes</option><option value="titulo">Título</option><option value="artista">Artista</option>
+      </select>
+    </div>
+    <div id="dlFilter" class="chips">
+      <button type="button" class="chip on" data-f="todas">Todas</button>
+      <button type="button" class="chip" data-f="internet">Descargadas de internet</button>
+      <button type="button" class="chip" data-f="propias">Mi música propia</button>
+    </div>
+    <ul id="downloads" class="tracks"></ul>
+    <h3>Añadir canciones</h3>
+    <p class="hint">Aquí se guarda tu música propia (archivos de tu móvil u ordenador) y las canciones que descargas: todas las de Audius, Internet Archive, Free Music Archive y ccMixter. Todo se guarda en MP3 (si el archivo viene en otro formato se convierte en el móvil) y queda dentro de la app para escucharlo sin conexión. Las de descarga libre y tu música se pueden pasar además a Archivos o Descargas.</p>
+    <div class="row">
+      <label class="btn primary file">Añadir mi música<input id="localFiles" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg" multiple hidden></label>
+      <label class="btn file desktop-only">Añadir una carpeta<input id="localFolder" type="file" webkitdirectory multiple hidden></label>
+    </div>
+    <label class="check"><input id="dlMakeList" type="checkbox" checked> Crear una lista con las canciones que añada</label>
+    <p id="dlStatus" class="hint"></p>
+    <div class="card">
+      <h3>Mi biblioteca: exportar e importar</h3>
+      <p class="hint">Guarda en un solo archivo tus listas, favoritas, carátulas y canciones descargadas. Ábrelo en otro móvil, tablet u ordenador con CantaMusica y lo tendrás todo igual.</p>
+      <label class="check"><input id="bkAudio" type="checkbox" checked> Incluir mis archivos de música (el archivo pesa más)</label>
+      <div class="row">
+        <button id="bkExport" class="btn primary">Exportar mi biblioteca</button>
+        <label class="btn file">Importar una copia<input id="bkImport" type="file" accept=".cantamusica,.json,application/json" hidden></label>
+      </div>
+      <p id="bkStatus" class="hint"></p>
+    </div>
+    <h2>Mis grabaciones de karaoke</h2>
+    <ul id="recordings" class="tracks"></ul>
+  </section>
+
+  <!-- Juegos -->
+  <section id="view-games" class="view">
+    <h2>Minijuegos</h2>
+    <p class="hint">Para pasar el rato. Todos van de música.</p>
+    <p class="offline-note"><strong>Sin conexión</strong><span>Funcionan sin internet y puedes jugar con tu música sonando.</span></p>
+    <div id="gameMenu" class="games">
+      <button class="game-card" data-game="guess"><span class="g-ico g1"></span><strong>Adivina la canción</strong><span>Escucha unos segundos y elige el título.</span><em id="best-guess"></em></button>
+      <button class="game-card" data-game="echo"><span class="g-ico g2"></span><strong>Eco musical</strong><span>Repite la melodía, cada vez más larga.</span><em id="best-echo"></em></button>
+      <button class="game-card" data-game="rain"><span class="g-ico g3"></span><strong>Lluvia de notas</strong><span>Toca las notas cuando lleguen a la línea.</span><em id="best-rain"></em></button>
+      <button class="game-card" data-game="pitch"><span class="g-ico g4"></span><strong>Canta la nota</strong><span>Afina con tu voz la nota que aparece.</span><em id="best-pitch"></em></button>
+      <button class="game-card" data-game="beat"><span class="g-ico g5"></span><strong>Al ritmo</strong><span>Toca a tiempo con los golpes de la música que suena.</span><em id="best-beat"></em></button>
+    </div>
+    <div id="gameArea" class="game-area" hidden>
+      <div class="row between"><button id="gameBack" class="btn">Volver</button><strong id="gameTitle"></strong><span id="gameScore" class="pill">0</span></div>
+      <div id="gameStage"></div>
+    </div>
+  </section>
+
+  <!-- Libros -->
+  <section id="view-books" class="view">
+    <h2>Libros</h2>
+    <p class="hint">Lee mientras suena la música: la canción sigue y tienes los controles abajo. Abre tus libros EPUB, PDF o TXT, o busca clásicos gratis del Proyecto Gutenberg.</p>
+    <div class="row books-actions">
+      <label class="btn primary file-btn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M21 5c-1.1-.35-2.3-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/></svg> Abrir un libro<input id="bookFile" type="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain" hidden></label>
+    </div>
+    <form id="bookSearchForm" class="searchbar">
+      <input id="bookQ" type="search" placeholder="Buscar libros gratis (Cervantes, Bécquer...)" aria-label="Buscar libros gratis">
+      <button class="btn">Buscar</button>
+    </form>
+    <ul id="bookResults" class="book-list"></ul>
+    <h3>Mi biblioteca</h3>
+    <ul id="bookShelf" class="book-list"></ul>
+  </section>
+
+  <!-- Ajustes -->
+  <section id="view-settings" class="view">
+    <h2>Ajustes</h2>
+    <div class="card" id="wakeCard"><h3>PATRYCK por voz</h3>
+      <label class="p-voice"><input id="setWake" type="checkbox" checked> Escuchar cuando digo "Patrick"</label>
+      <p class="hint" id="wakeState"></p>
+      <p class="hint">Di "Patrick" y lo que quieras, todo seguido: "Patrick, pon Rosalía", "Patrick, volumen al 50" o "Patrick, ¿quién es Freddie Mercury?". Te contesta hablando. Escucha mientras la app está abierta; con la app escondida o con el micro del karaoke encendido se para y vuelve sola.</p>
+    </div>
+    <div class="card" id="custCard"><h3>Personalizar</h3><p class="hint">Todo lo que se puede cambiar del aspecto, a un toque.</p>
+      <div class="cust-grid">
+        <button id="custBg" class="cust-btn"><b>Fondo completo</b><span>Foto, color o degradado</span></button>
+        <button id="custIcon" class="cust-btn"><b>Icono de la app</b><span>Elige o sube el tuyo</span></button>
+        <button id="custThemes" class="cust-btn"><b>Temas predefinidos</b><span>Fiesta, Relax, Retro...</span></button>
+        <button id="custCovers" class="cust-btn"><b>Portadas en movimiento</b><span>Gira, latido, ondas...</span></button>
+        <button id="custPlayer" class="cust-btn"><b>Estilo del reproductor</b><span>Clásico, vinilo, letras...</span></button>
+        <button id="custColors" class="cust-btn"><b>Colores y letras</b><span>Tema, color y tamaño</span></button>
+      </div>
+      <div id="giftFxBox" hidden><h4>Tus regalos de racha</h4><div id="giftFxRow" class="chips"></div></div>
+      <label class="switch-row"><input type="checkbox" id="uiFull2"> Ver todos los botones abajo (en vez del diseño compacto de la imagen)</label>
+      <label class="switch-row"><input type="checkbox" id="coversMove"> Mover también las carátulas de las listas</label>
+    </div>
+    <div class="card"><div class="row between"><div><strong>Aspecto de la app</strong><p class="hint">Tema, fondo, color de las letras e icono.</p></div><button id="setLook" class="btn primary">Cambiar el aspecto</button></div></div>
+    <div class="card" id="startCard">
+      <h3>Al abrir la app</h3>
+      <p class="hint">Elige la pantalla con la que empieza CantaMusica.</p>
+      <select id="startView" aria-label="Pantalla al abrir la app"><option value="home">Inicio</option><option value="search">Buscar</option><option value="playlists">Listas</option><option value="downloads">Descargadas</option><option value="karaoke">Letras de la canción</option><option value="player">Reproductor</option><option value="dj">Sala DJ</option></select>
+      <div class="row between"><span>Pantalla encendida mientras ves las letras</span><label class="switch"><input id="keepOn" type="checkbox" aria-label="Pantalla encendida mientras ves las letras"><span></span></label></div>
+      <div class="row between"><span>Letras en la pantalla de bloqueo y en la notificación</span><label class="switch"><input id="lockLyr" type="checkbox" aria-label="Letras en la pantalla de bloqueo"><span></span></label></div>
+    </div>
+    <div class="card" id="autoBkCard">
+      <div class="row between"><h3>Tus listas a salvo</h3><label class="switch"><input id="autoBk" type="checkbox" aria-label="Copia automática de tus listas"><span></span></label></div>
+      <p class="hint">Cada vez que cambias una playlist o tus favoritas, la app guarda una copia en Descargas/CantaMusica/copia-cantamusica.json. Ese archivo se queda en el móvil aunque borres la app: al volver a instalarla, toca "Recuperar mis listas" y elígelo.</p>
+      <p class="hint">Si se borra el móvil entero o cambias de móvil: la copia también va a tu cuenta de Google con la copia de seguridad del móvil (en iPhone, a iCloud). Al instalar CantaMusica con la misma cuenta, tus listas vuelven solas. Para tenerla además en Google Drive, toca "Guardar en Google Drive".</p>
+      <p id="autoBkState" class="hint"></p>
+      <div class="row"><button id="autoBkNow" class="btn">Guardar copia ahora</button><button id="bkDrive" class="btn">Guardar en Google Drive</button><button id="bkCode" class="btn">Pasar listas con código o QR</button><label class="btn primary file-btn"><span>Recuperar mis listas</span><input id="restoreFile" type="file" accept=".json,.cantamusica,application/json" hidden></label></div>
+    </div>
+    <div class="card"><div class="row between"><div><strong>Idioma</strong><p class="hint">Elige el idioma de la app.</p></div><select id="langSel" data-noi18n aria-label="Idioma"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option><option value="fr">Français</option></select></div></div>
+    <div class="card nologin"><strong>Sin cuentas</strong><p class="hint">No hace falta registrarse ni iniciar sesión: todo funciona sin cuentas ni claves.</p></div>
+    <div class="card"><div class="row between"><div><strong>Fondo de pantalla de la app</strong><p class="hint">Tu foto detrás de toda la app y en la barra de música de abajo.</p></div><button id="setImages" class="btn primary">Elegir fondo</button></div></div>
+    <div id="batteryCard" class="card" hidden><div class="row between"><div><strong>Música con la pantalla apagada</strong><p id="batteryState" class="hint"></p></div><button id="batteryBtn" class="btn primary">Activar</button></div></div>
+    <div class="card" id="btnStyleCard">
+      <h3>Botones de reproducción</h3>
+      <p class="hint">Cambia la forma y el color de los botones de play, anterior y siguiente, y el color de los demás botones de la app.</p>
+      <div class="pb-preview"><button type="button" class="ic" tabindex="-1" aria-hidden="true">&#9664;&#9664;</button><button type="button" class="ic big pb-demo" tabindex="-1" aria-hidden="true">&#9654;</button><button type="button" class="ic" tabindex="-1" aria-hidden="true">&#9654;&#9654;</button></div>
+      <h4>Forma</h4>
+      <div id="pbStyles" class="chips">
+        <button type="button" class="chip" data-pb="clasico">Clásico</button>
+        <button type="button" class="chip" data-pb="neon">Neón</button>
+        <button type="button" class="chip" data-pb="cuadrado">Cuadrado</button>
+        <button type="button" class="chip" data-pb="degradado">Degradado</button>
+        <button type="button" class="chip" data-pb="minimal">Minimalista</button>
+        <button type="button" class="chip" data-pb="vinilo">Vinilo</button>
+      </div>
+      <h4>Color del botón de play</h4>
+      <div id="pbColors" class="swatches" data-target="play"></div>
+      <h4>Color de los demás botones</h4>
+      <div id="accColors" class="swatches" data-target="acc"></div>
+      <h4>Al cambiar de canción</h4>
+      <div id="pbAuto" class="chips">
+        <button type="button" class="chip" data-auto="fijo">Siempre igual</button>
+        <button type="button" class="chip" data-auto="estilo">Otra forma en cada canción</button>
+        <button type="button" class="chip" data-auto="color">Color de la carátula</button>
+      </div>
+      <button id="pbReset" type="button" class="btn small">Volver a los de siempre</button>
+    </div>
+    <div class="card"><div class="row between"><div><strong>Botón de la barra de progreso</strong><p class="hint">El círculo que arrastras para mover la canción: pon un icono o tu imagen.</p></div><button id="setThumb" class="btn">Elegir</button></div></div>
+    <details class="card">
+      <summary>Opciones avanzadas (no hace falta tocarlas)</summary>
+      <p class="hint">La app funciona sin nada de esto. Solo sirve si quieres que YouTube y Spotify salgan dentro de la propia app.</p>
+      <label>Clave de la API de YouTube Data v3
+        <input id="setYt" placeholder="AIza..." autocomplete="off"></label>
+      <label>Clave de AudD (reconocer canciones)
+        <input id="setAudd" placeholder="Tu api_token de dashboard.audd.io" autocomplete="off"></label>
+      <label>Client ID de Spotify
+        <input id="setSp" placeholder="Tu Client ID" autocomplete="off"></label>
+      <p class="hint">Dirección de retorno que debes registrar en Spotify: <code id="redirUri"></code></p>
+      <button id="saveSettings" class="btn primary">Guardar</button>
+    </details>
+    <div class="card">
+      <button id="guideOpen" class="btn">Ver la guía: dónde está cada cosa</button>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Solo canciones completas</h3><label class="switch"><input id="fullOnly" type="checkbox" aria-label="Solo canciones completas"><span></span></label></div>
+      <p class="hint">Activado: nunca suenan vistas previas de 30 s. Las canciones se buscan enteras en Audius y en YouTube (con su reproductor oficial, sin clave ni sesión). Las de Audius se pueden descargar para escucharlas sin conexión; las de YouTube se escuchan enteras con internet, pero YouTube no permite descargarlas.</p>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Ventana flotante al salir</h3><label class="switch"><input id="pipAuto" type="checkbox" aria-label="Ventana flotante automática"><span></span></label></div>
+      <p class="hint">La música sigue sonando aunque uses otras apps o apagues la pantalla, con los botones en la notificación y en la pantalla de bloqueo. Si esto está activado, al salir de la app mientras suena algo se abre una ventana flotante pequeña con la carátula y los botones. También la puedes abrir con "Flotante" en la pantalla de reproducción. Las canciones de YouTube solo siguen sonando en la ventana flotante: YouTube no permite oírlas con la app escondida.</p>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Aviso al empezar cada canción</h3><label class="switch"><input id="songNotify" type="checkbox" aria-label="Aviso al empezar cada canción"><span></span></label></div>
+      <p class="hint">Una notificación corta te dice qué canción empieza, también con la pantalla bloqueada.</p>
+    </div>
+    <div class="card">
+      <h3>Accesos rápidos</h3>
+      <p class="hint">Mantén pulsado el icono de CantaMusica en el móvil (o en la barra de tareas de Windows) para ir directo a Buscar, Descargadas, Karaoke, Libros o PATRYCK.</p>
+    </div>
+    <div class="card">
+      <h3>Dónde guardar los MP3</h3>
+      <p class="hint">Al pulsar "Descargar MP3" la canción queda en "Descargadas" para oírla sin conexión y, además, se guarda como archivo MP3 donde elijas.</p>
+      <div class="save-where">
+        <label><input type="radio" name="saveWhere" value="musica"> <span><strong>Carpeta Música del móvil</strong><small>Música/CantaMusica. La ven todos los reproductores.</small></span></label>
+        <label><input type="radio" name="saveWhere" value="descargas"> <span><strong>Carpeta Descargas</strong><small>Descargas/CantaMusica.</small></span></label>
+        <label><input type="radio" name="saveWhere" value="elegir"> <span><strong>Elegir carpeta cada vez (tarjeta SD)</strong><small>Se abre el selector de Android y puedes escoger la tarjeta SD o cualquier carpeta.</small></span></label>
+        <label><input type="radio" name="saveWhere" value="app"> <span><strong>Solo dentro de la app</strong><small>No crea archivos fuera de CantaMusica.</small></span></label>
+      </div>
+    </div>
+    <div class="card" id="iconCard">
+      <h3>Icono de la app</h3>
+      <p class="hint">Elige el icono. En la app de Android y de iPhone cambia el del escritorio; en la versión web cambia el de dentro de la app y el que se usará al añadirla a la pantalla de inicio.</p>
+      <div id="iconPicker" class="icon-picker"></div>
+      <label class="btn file-btn own-icon"><span>Usar mi imagen como icono</span><input id="ownIconFile" type="file" accept="image/*" hidden></label>
+      <p id="ownIconNote" class="hint">Con tu imagen, la app de Android crea un acceso directo en la pantalla de inicio con ese icono (Android no deja cambiar el icono principal por una imagen nueva). Dentro de la app se ve también tu icono.</p>
+    </div>
+    <div class="card">
+      <h3>Comprobar conexión</h3>
+      <p class="hint">Si la búsqueda no devuelve nada, pulsa aquí y verás qué servicio falla desde tu móvil.</p>
+      <button id="diagBtn" class="btn primary">Comprobar ahora</button>
+      <ul id="diagOut" class="diag"></ul>
+    </div>
+    <div class="card">
+      <h3>Aviso legal</h3>
+      <p class="hint">CantaMusica no descarga audio de YouTube, Spotify ni Amazon Music: sus condiciones lo prohíben y el audio está protegido. De esas plataformas solo se importa la lista de canciones (título y artista) y la app busca cada canción en fuentes legales. Solo se descarga música propia o con permiso del artista: Audius, Internet Archive y Free Music Archive (licencias libres o dominio público) y ccMixter (Creative Commons). Las canciones comerciales se escuchan enteras con el reproductor oficial de YouTube, pero no se pueden descargar gratis de forma legal.</p>
+    </div>
+  </section>
+
+  <!-- Karaoke -->
+  <section id="view-karaoke" class="view karaoke">
+    <div class="row between">
+      <button id="kBack" class="btn">Cerrar</button>
+      <div class="ktitle"><img id="kArt" src="icons/icon-192.png" alt=""><div><strong id="kSong" data-noi18n>Elige una canción</strong><span id="kArtist" data-noi18n></span></div></div>
+      <span id="kScore" class="pill">0 %</span>
+    </div>
+    <div id="battleBar" class="battlebar" hidden>
+      <strong id="bTurn"></strong>
+      <div class="row"><button id="bEnd" class="btn primary">Terminar turno</button><button id="bNext" class="btn primary" hidden>Empezar turno</button><button id="bQuit" class="btn">Salir</button></div>
+    </div>
+    <div id="battleResult" class="card result" hidden>
+      <h3 id="bWinner"></h3>
+      <ol id="bRanking" class="ranking"></ol>
+      <div class="row center"><button id="bShare" class="btn primary">Retar a un amigo</button><button id="bAgain" class="btn" onclick="document.getElementById('battleBtn').click()">Revancha</button></div>
+      <input id="bLink" readonly aria-label="Enlace del reto" placeholder="El enlace del reto aparecerá aquí">
+    </div>
+    <div id="lyrics" data-noi18n class="lyrics" aria-live="polite"><p class="hint">Las letras aparecerán aquí.</p></div>
+    <div class="ksync" id="kSyncBox">
+      <span class="ksync-lbl">Letra al compás</span>
+      <button id="kLater" class="btn small" aria-label="La letra va adelantada: retrasarla medio segundo">Va pronto</button>
+      <b id="kOffTxt" class="pill">0,0 s</b>
+      <button id="kEarlier" class="btn small" aria-label="La letra va tarde: adelantarla medio segundo">Va tarde</button>
+      <button id="kSync" class="btn small primary" aria-pressed="false">Sincronizar</button>
+      <button id="kOffReset" class="btn small">Quitar ajuste</button>
+      <small id="kSyncNote" class="hint"></small>
+    </div>
+    <div class="kcontrols">
+      <meter id="vu" min="0" max="1" value="0" aria-label="Nivel de voz"></meter>
+      <button id="micBtn" class="mic" aria-pressed="false" aria-label="Activar micrófono">
+        <svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+      </button>
+      <div class="kopts">
+        <label>Oír mi voz <input id="monitor" type="range" min="0" max="1" step="0.05" value="0"></label>
+        <label><input id="vocalCut" type="checkbox"> Bajar la voz original</label>
+        <button id="recBtn" class="btn" disabled>Grabar actuación</button>
+        <button id="battleBtn" class="btn primary">Combate</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Pantalla "Reproduciendo" -->
+<section id="nowPlaying" class="np" hidden aria-label="Reproduciendo">
+  <div class="np-bg" id="npBg"></div>
+  <div class="np-inner">
+    <div class="np-top">
+      <button id="npClose" class="ic" aria-label="Cerrar"><svg viewBox="0 0 24 24" width="28" height="28"><path fill="currentColor" d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+      <span class="np-from" id="npFrom">Reproduciendo</span>
+      <button id="npBarBtn" class="ic np-bar-btn" aria-label="Personalizar la barra de la canción"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M7 14a3 3 0 0 0-3 3c0 1.3-1.2 2-2 2 .9 1.2 2.5 2 4 2a4 4 0 0 0 4-4 3 3 0 0 0-3-3zm13.7-9.4-1.3-1.3a1 1 0 0 0-1.4 0L9 12.3l2.7 2.7 9-9a1 1 0 0 0 0-1.4z"/></svg><span class="np-bar-txt">Barra</span></button>
+      <button id="npBgBtn" class="ic" aria-label="Poner una foto de fondo"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"/></svg></button>
+      <button id="npQr" class="ic" aria-label="QR para pasar la canción"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm8-2h2v2h-2v-2zm2 2h2v2h-2v-2zm2-2h2v2h-2v-2zm2 2h2v2h-2v-2zm-6 2h2v2h-2v-2zm4 0h2v2h-2v-2zm-2 2h2v2h-2v-2zm4 0h2v2h-2v-2z"/></svg></button>
+      <button id="npMore" class="ic" aria-label="Abrir en otra app"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M14 3v2h3.6l-9.8 9.8 1.4 1.4L19 6.4V10h2V3h-7zm5 16H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7z"/></svg></button>
+    </div>
+    <div class="np-carousel"><button id="npPrevArt" class="np-side" aria-label="Anterior"><img alt=""></button><div class="np-art-wrap"><div class="td-plinth" aria-hidden="true"><div class="td-vinyl"><img id="tdLabel" class="td-label" alt="" src="icons/icon-192.png"></div><div class="td-arm"><i class="td-pivot"></i><i class="td-rod"></i><i class="td-head"></i></div><i class="td-led"></i></div><img id="npBigArt" class="np-art" alt="" src="icons/icon-512.png"><div class="viz" id="npViz"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><button id="npNextArt" class="np-side" aria-label="Siguiente canción"><img alt=""></button></div>
+    <div id="tdOpts" class="td-opts" hidden><button type="button" class="chip" data-rpm="33">33 rpm</button><button type="button" class="chip" data-rpm="45">45 rpm</button><button type="button" id="tdCrackle" class="chip" aria-pressed="false">Sonido de vinilo</button><button type="button" id="tdPip" class="chip">Ventana flotante</button><button type="button" id="tdExit" class="chip">Salir del tocadiscos</button></div>
+    <div id="npLyrics" class="np-lyrics" hidden><p class="np-ly-prev"></p><p class="np-ly-on"></p><p class="np-ly-next"></p></div>
+    <div class="np-meta">
+      <div><h2 id="npBigTitle">Nada sonando</h2><p id="npBigArtist"></p></div>
+      <button id="npFav" class="ic heart-big" aria-label="Favorita">&#9829;</button>
+    </div>
+    <div class="np-seek-wrap"><div id="npWave" class="np-wave" aria-hidden="true"></div><input id="npSeek" type="range" min="0" max="100" step="0.1" value="0" aria-label="Posición"></div>
+    <div class="np-times"><button id="npCur" class="time-btn" aria-label="Tiempo transcurrido. Toca para ir a un minuto">0:00</button><span class="np-jump"><button id="npBack10" class="time-btn" aria-label="Atrás 10 segundos">-10 s</button><button id="npGoTo" class="time-btn" aria-label="Ir al minuto que quieras">Ir a...</button><button id="npFwd10" class="time-btn" aria-label="Adelante 10 segundos">+10 s</button></span><button id="npDur" class="time-btn" aria-label="Tiempo que queda. Toca para ir a un minuto">−0:00</button></div>
+    <p id="npTotal" class="np-total"></p>
+    <p id="npScreenOff" class="np-total screen-off"></p>
+    <div class="np-controls">
+      <button id="npTd" class="ic td-ic" aria-label="Escuchar en el tocadiscos"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 4.5a7.5 7.5 0 0 0-7.5 7.5h1.5A6 6 0 0 1 12 6V4.5z"/></svg></button>
+      <button id="npPrev" class="ic" aria-label="Anterior"><svg viewBox="0 0 24 24" width="38" height="38"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+      <button id="npPlay" class="np-play" aria-label="Reproducir"><svg viewBox="0 0 24 24" width="40" height="40"><path id="npPlayIcon" fill="currentColor" d="M8 5v14l11-7z"/></svg></button>
+      <button id="npNext" class="ic" aria-label="Siguiente"><svg viewBox="0 0 24 24" width="38" height="38"><path fill="currentColor" d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+      <button id="npRepeat" class="ic" aria-label="Repetir"><svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><b id="npRepeatOne" hidden>1</b></button>
+    </div>
+    <div class="np-vol"><button id="npMute" class="ic" aria-label="Silenciar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></button><input id="npVol" type="range" min="0" max="100" step="1" value="100" aria-label="Volumen"><b id="npVolTxt">100%</b></div>
+    <canvas id="npSpec" class="spec" width="640" height="130" aria-label="Espectro de bandas"></canvas>
+    <p id="npSpecNote" class="spec-note"></p>
+    <div class="np-next-row"><p class="np-next" id="npUpNext"></p><button id="npQueue" class="btn pen-btn small" aria-label="Editar el orden de reproducción"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg> <span>Orden</span></button></div>
+    <div class="np-dl-row"><button id="npDl" class="btn primary np-dl" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M5 20h14v-2H5v2zm7-18v10.2l-3.6-3.6L7 10l5 5 5-5-1.4-1.4-3.6 3.6V2h-2z"/></svg> <span id="npDlText">Descargar MP3</span></button><p id="npDlNote" class="np-dl-note"></p></div>
+    <div class="np-actions">
+      <button id="npEq" class="act"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg><span>Ecualizador</span></button>
+      <button id="npXf" class="act"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M2 17c4 0 6-10 10-10s6 10 10 10v2c-5 0-7-10-10-10S7 19 2 19z"/></svg><span>Fundido</span></button>
+      <button id="npKaraoke" class="act"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><span>Karaoke</span></button>
+      <button id="npShare" class="act" aria-label="Compartir la canción"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M18 16.1c-.8 0-1.5.3-2 .8l-7.1-4.2c.1-.2.1-.5.1-.7s0-.5-.1-.7L16 7.2c.5.5 1.2.8 2 .8a3 3 0 1 0-3-3c0 .2 0 .5.1.7L8 9.8A3 3 0 1 0 8 14.2l7.1 4.2c-.1.2-.1.4-.1.6a2.9 2.9 0 1 0 3-2.9z"/></svg><span>Compartir</span></button>
+      <button id="npSleep" class="act"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7V7z"/></svg><span>Apagar</span></button>
+      <button id="npDevices" class="act"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M1 18v3h3a3 3 0 0 0-3-3zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg><span>Dispositivos</span></button>
+      <button id="npRadio" class="act" aria-label="Radio de esta canción"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3.2 6.3 17.6 1l.7 1.9L7.6 7H20a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9c0-1.2.5-2.2 1.2-2.7zM7 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm13-7v-2H4v2h16z"/></svg><span>Radio</span></button>
+      <button id="npStyle" class="act" aria-label="Estilo del reproductor"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></svg><span>Estilo</span></button>
+      <button id="npPip" class="act"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19 7h-8v6h8V7zm2-4H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z"/></svg><span>Flotante</span></button>
+    </div>
+  </div>
+</section>
+
+<!-- Reproductor -->
+<footer class="player">
+  <audio id="audio" preload="none" playsinline x-webkit-airplay="allow"></audio>
+  <div id="ytBox" class="ytbox" hidden></div>
+  <div class="now" id="openNp" role="button" tabindex="0" aria-label="Abrir pantalla de reproducción">
+    <img id="npArt" alt="" src="icons/icon-192.png">
+    <div><strong id="npTitle" data-noi18n>Nada sonando</strong><span id="npArtist" data-noi18n></span></div>
+  </div>
+  <div class="transport">
+    <button id="prevBtn" class="ic" aria-label="Anterior">&#9664;&#9664;</button>
+    <button id="playBtn" class="ic big" aria-label="Reproducir">&#9654;</button>
+    <button id="nextBtn" class="ic" aria-label="Siguiente">&#9654;&#9654;</button>
+    <button id="tdBtn" class="ic td-btn" aria-label="Escuchar en el tocadiscos" title="Tocadiscos"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 4.5a7.5 7.5 0 0 0-7.5 7.5h1.5A6 6 0 0 1 12 6V4.5z"/></svg><span>Tocadiscos</span></button>
+    <button id="karaokeBtn" class="btn primary" aria-label="Abrir karaoke">Karaoke</button>
+  </div>
+  <input id="seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Posición">
+  <div class="mini-times"><button id="miniCur" class="time-btn" aria-label="Tiempo transcurrido">0:00</button><button id="miniLeft" class="time-btn" aria-label="Tiempo que queda">−0:00</button></div>
+  <div class="modes">
+    <button id="repeatBtn" class="mode" aria-label="Repetir"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><b id="repeatOne" hidden>1</b><span>Repetir</span></button>
+    <button id="sleepBtn" class="mode" aria-label="Temporizador de apagado"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7V7z"/></svg><span>Apagar</span><em id="sleepLeft"></em></button>
+    <button id="soundBtn" class="mode" aria-label="Calidad y ecualizador"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg><span>Sonido</span></button>
+    <button id="barStyleBtn" class="mode" aria-label="Personalizar la barra de la canción"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 14a3 3 0 0 0-3 3c0 1.3-1.2 2-2 2 .9 1.2 2.5 2 4 2a4 4 0 0 0 4-4 3 3 0 0 0-3-3zm13.7-9.4-1.3-1.3a1 1 0 0 0-1.4 0L9 12.3l2.7 2.7 9-9a1 1 0 0 0 0-1.4z"/></svg><span>Barra</span></button>
+    <button id="openNow" class="mode" aria-label="Abrir en otra app"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M14 3v2h3.6l-9.8 9.8 1.4 1.4L19 6.4V10h2V3h-7zm5 16H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7z"/></svg><span>Abrir en</span></button>
+    <button id="volBtn" class="mode" aria-label="Volumen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span>Volumen</span></button>
+    <button id="devicesBtn" class="mode" aria-label="Conectar con otros dispositivos"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M1 18v3h3a3 3 0 0 0-3-3zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg><span>Dispositivos</span></button>
+  </div>
+  <div id="miniVol" class="mini-vol" hidden><span>Volumen</span><input id="miniVolRange" type="range" min="0" max="100" step="1" value="100" aria-label="Volumen"><b id="miniVolTxt">100%</b></div>
+</footer>
+
+<nav class="tabs" role="tablist">
+  <button data-view="home" class="active"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3z"/></svg><span>Inicio</span></button>
+  <button data-view="search"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 9.5 16a6.5 6.5 0 0 0 4.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg><span>Buscar</span></button>
+  <button data-view="playlists"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.2a3 3 0 1 0 2 2.8V8h3V6h-5z"/></svg><span>Listas</span></button>
+  <button data-view="import"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg><span>Importar</span></button>
+  <button data-view="downloads"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M5 20h14v-2H5v2zm7-18v10.2l-3.6-3.6L7 10l5 5 5-5-1.4-1.4-3.6 3.6V2h-2z"/></svg><span>Descargadas</span></button>
+  <button data-view="games"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M21 6H3a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-10 7H8v3H6v-3H3v-2h3V8h2v3h3v2zm4.5 2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4-3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Juegos</span></button>
+  <button data-view="books"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M21 5c-1.1-.35-2.3-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/></svg><span>Libros</span></button>
+  <button id="navMore" class="nav-more" aria-label="Más secciones"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z"/></svg><span>Más</span></button>
+  <button data-view="settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.1 12.9a7 7 0 0 0 0-1.8l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.6-.9L14.8 3h-4l-.4 2.6a7 7 0 0 0-1.5.9l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 1.8l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.5.9l.4 2.6h4l.4-2.6a7 7 0 0 0 1.6-.9l2.4 1 2-3.4-2.1-1.6zM12.8 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg><span>Ajustes</span></button>
+</nav>
+
+<dialog id="addDlg">
+  <form method="dialog">
+    <h3 id="addTitle">Añadir a playlist</h3>
+    <select id="addSel"></select>
+    <div class="row"><button value="cancel" class="btn">Cancelar</button><button id="addOk" value="ok" class="btn primary">Añadir</button></div>
+  </form>
+</dialog>
+<dialog id="queueDlg" class="sheet">
+  <div class="sheet-head"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg> Orden de reproducción</h3><form method="dialog"><button class="btn">Listo</button></form></div>
+  <p class="hint">Arrastra desde el asa o usa las flechas. El lápiz edita el nombre, el artista y la carátula de cada canción.</p>
+  <ul id="queueList" class="tracks queue-list"></ul>
+</dialog>
+<dialog id="extDlg" class="sheet kara-dlg">
+  <h3>Descargar con otra app</h3>
+  <p class="hint"><strong id="extSong"></strong></p>
+  <p class="hint">CantaMusica no descarga de YouTube porque sus normas no lo permiten. Este botón envía el enlace del vídeo a la app que elijas de las que tienes instaladas, y esa app se encarga. Descarga solo lo que tengas derecho a guardar.</p>
+  <div class="kara-opts">
+    <button id="extShare" class="btn primary"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4a2.5 2.5 0 0 0-1.8 1.8C2 8.8 2 12 2 12s0 3.2.4 4.8a2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8c.4-1.6.4-4.8.4-4.8s0-3.2-.4-4.8zM10 15V9l5.2 3L10 15z"/></svg><span><strong>Enviar enlace a una app</strong><small>Se abre la lista de apps del móvil</small></span></button>
+    <button id="extCopy" class="btn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg><span><strong>Copiar enlace</strong><small>Para pegarlo en un programa del ordenador</small></span></button>
+  </div>
+  <form method="dialog"><button class="btn" value="cancel">Cancelar</button></form>
+</dialog>
+<dialog id="lookDlg" class="sheet look-dlg">
+  <div class="sheet-head"><h3>Aspecto de la app</h3><form method="dialog"><button class="btn small" value="cancel">Listo</button></form></div>
+  <div class="look-preview"><strong>Así se verá</strong><span>Texto secundario de ejemplo</span></div>
+  <h4>Temas predefinidos</h4>
+  <p class="hint">Un toque y cambia todo a la vez: colores, botones, barra y portada.</p>
+  <div id="lookPresets" class="presets"></div>
+  <h4>Portada animada</h4>
+  <div id="coverAnim" class="chips"><button type="button" class="chip" data-anim="none">Quieta</button><button type="button" class="chip" data-anim="gira">Vinilo girando</button><button type="button" class="chip" data-anim="latido">Latido</button><button type="button" class="chip" data-anim="ondas">Ondas</button><button type="button" class="chip" data-anim="flota">Flotando</button><button type="button" class="chip" data-anim="brillo">Brillo</button></div>
+  <button id="coverGif" type="button" class="btn small">Poner un GIF animado como portada</button>
+  <h4>Estilo del reproductor</h4>
+  <div id="npStyles" class="chips"><button type="button" class="chip" data-np="clasico">Clásico</button><button type="button" class="chip" data-np="grande">Carátula grande</button><button type="button" class="chip" data-np="vinilo">Tocadiscos</button><button type="button" class="chip" data-np="letras">Con letras</button><button type="button" class="chip" data-np="minimal">Minimalista</button></div>
+  <h4>Tema</h4>
+  <div id="lookThemes" class="themes"></div>
+  <h4>Fondo de la app</h4>
+  <div id="lookBgs" class="bgs"></div>
+  <button id="lookPhoto" type="button" class="btn">Poner una foto de fondo</button>
+  <h4>Color de las letras</h4>
+  <div id="lookText" class="swatches"></div>
+  <h4>Tamaño de las letras</h4>
+  <div id="lookSize" class="chips">
+    <button type="button" class="chip" data-size="90">Pequeñas</button>
+    <button type="button" class="chip" data-size="100">Normales</button>
+    <button type="button" class="chip" data-size="115">Grandes</button>
+  </div>
+  <h4>Icono de la app</h4>
+  <button id="lookIcon" type="button" class="btn">Cambiar el icono</button>
+  <h4>Botones</h4>
+  <button id="lookButtons" type="button" class="btn">Forma y color de los botones</button>
+  <p><button id="lookReset" type="button" class="btn small">Volver al aspecto de siempre</button></p>
+</dialog>
+<dialog id="codeDlg" class="sheet code-dlg">
+  <div class="sheet-head"><h3>Pasar listas a otro móvil</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <h4>En este móvil: tu código</h4>
+  <p class="hint">Tus playlists y favoritas caben en este código. Cópialo y mándalo por WhatsApp o correo, o enseña el QR al otro móvil. No hace falta cuenta.</p>
+  <div id="codeQr" class="code-qr"></div>
+  <textarea id="codeOut" readonly rows="3" aria-label="Código de tus listas"></textarea>
+  <div class="row"><button id="codeCopy" type="button" class="btn primary">Copiar código</button><button id="codeShare" type="button" class="btn">Enviar código</button></div>
+  <h4>En el otro móvil: poner el código</h4>
+  <textarea id="codeIn" rows="3" placeholder="Pega aquí el código CM1..." aria-label="Pega el código"></textarea>
+  <div class="row"><button id="codeApply" type="button" class="btn primary">Añadir estas listas</button><button id="codeScan" type="button" class="btn">Leer QR con la cámara</button></div>
+  <video id="codeCam" class="code-cam" playsinline muted hidden></video>
+  <p class="hint">Las listas que ya tienes se juntan con las nuevas, sin repetir canciones. Así puedes sincronizar dos móviles las veces que quieras.</p>
+</dialog>
+<dialog id="shareDlg" class="sheet code-dlg">
+  <div class="sheet-head"><h3 id="shTitle">Compartir</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <p id="shHint" class="hint"></p>
+  <div id="shQr" class="code-qr"></div>
+  <textarea id="shOut" readonly rows="2" aria-label="Código para compartir"></textarea>
+  <div class="row"><button id="shCopy" type="button" class="btn primary">Copiar</button><button id="shSend" type="button" class="btn">Enviar</button></div>
+  <div id="shInBox"><h4 id="shInTitle"></h4><p id="shInHint" class="hint"></p>
+  <textarea id="shIn" rows="2" placeholder="Pega aquí el código CM1..." aria-label="Pega el código de tu amigo"></textarea>
+  <div class="row"><button id="shApply" type="button" class="btn primary">Añadir</button><button id="shScan" type="button" class="btn">Leer QR con la cámara</button></div>
+  <video id="shCam" class="code-cam" playsinline muted hidden></video></div>
+</dialog>
+<dialog id="wrapDlg" class="sheet wrap-dlg">
+  <div class="sheet-head"><h3>Tu resumen</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <div id="wrapPeriods" class="chips pill-chips"></div>
+  <div id="wrapBody"></div>
+  <div class="row"><button id="wrapPlay" class="btn primary">Escuchar tus favoritas</button><button id="wrapList" class="btn">Guardar como playlist</button><button id="wrapShare" class="btn">Compartir</button></div>
+</dialog>
+<dialog id="giftDlg" class="sheet gift-dlg">
+  <div class="gift-fx" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <h3 id="giftTitle">Regalo</h3><p id="giftText"></p>
+  <div class="row"><button id="giftUse" class="btn primary">Ponerlo</button><form method="dialog"><button class="btn" value="cancel">Ahora no</button></form></div>
+</dialog>
+<dialog id="rankDlg" class="sheet rank-dlg">
+  <div class="sheet-head"><h3>Ranking con fichas</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <p class="hint">Ganas fichas escuchando canciones (1), cantando en el karaoke (5), jugando (3) y con cada día de racha (10). Sin cuentas no hay un servidor para un ranking mundial, así que el ranking es con tus amigos: cambiad vuestros códigos de jugador.</p>
+  <div class="row"><input id="rankName" maxlength="20" placeholder="Tu nombre en el ranking" aria-label="Tu nombre en el ranking"><button id="rankShare" type="button" class="btn primary">Enviar mi código</button></div>
+  <p class="hint">Tu código: <code id="rankMyCode"></code></p>
+  <div class="row"><input id="rankFriend" placeholder="Código de un amigo (CMF-...)" aria-label="Código de un amigo"><button id="rankAdd" type="button" class="btn">Añadir</button></div>
+  <ol id="rankList" class="rank-list"></ol>
+  <h4>Niveles</h4>
+  <p class="hint">Bronce 0, Plata 100, Oro 300, Platino 700, Diamante 1500 y Leyenda 3000 fichas.</p>
+</dialog>
+<dialog id="topDlg" class="sheet">
+  <div class="sheet-head"><h3>Top 50 de canciones</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <ul id="topAll" class="tracks compact"></ul>
+</dialog>
+<dialog id="artistDlg" class="sheet">
+  <div class="sheet-head"><h3 id="artistName">Artista</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <div class="row"><button id="artistPlay" type="button" class="btn primary">Escuchar sus éxitos</button><button id="artistRadio" type="button" class="btn">Radio del artista</button></div>
+  <ul id="artistTracks" class="tracks compact"></ul>
+</dialog>
+<dialog id="moreDlg" class="sheet more-dlg">
+  <div class="sheet-head"><h3>Todas las secciones</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <div class="more-grid">
+    <button data-go="import"><b>Importar</b><span>Listas de YouTube, Spotify...</span></button>
+    <button data-go="downloads"><b>Descargadas</b><span>Tus MP3 en el móvil</span></button>
+    <button data-go="games"><b>Juegos</b><span>Adivina, eco, ritmo...</span></button>
+    <button data-go="books"><b>Libros</b><span>Lee mientras suena</span></button>
+    <button data-go="dj"><b>Sala DJ</b><span>Platos y fusión</span></button>
+    <button data-go="karaoke"><b>Karaoke</b><span>Canta con la letra</span></button>
+    <button data-go="wrap"><b>Tu resumen</b><span>Tu año y tus meses</span></button>
+    <button data-go="podcasts"><b>Podcasts</b><span>Episodios completos</span></button>
+    <button data-go="live"><b>Radio FM</b><span>Emisoras en directo</span></button>
+    <button data-go="settings"><b>Ajustes</b><span>Personalizar y más</span></button>
+  </div>
+  <label class="switch-row"><input type="checkbox" id="uiFull"> Ver todos los botones abajo (barra completa y reproductor con todos los botones)</label>
+</dialog>
+<dialog id="podDlg" class="sheet">
+  <div class="sheet-head"><h3 id="podName">Podcast</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <p id="podAuthor" class="hint"></p>
+  <div class="row"><button id="podPlay" type="button" class="btn primary">Escuchar el último episodio</button></div>
+  <ul id="podEpisodes" class="tracks compact"></ul>
+</dialog>
+<dialog id="followDlg" class="sheet">
+  <div class="sheet-head"><h3>Artistas que sigues</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <ul id="followed" class="follow-list"></ul>
+</dialog>
+<dialog id="profileDlg" class="sheet">
+  <div class="sheet-head"><h3>Tu perfil</h3><form method="dialog"><button class="btn small" value="cancel">Listo</button></form></div>
+  <div class="profile-row"><button id="profilePic" type="button" class="avatar big" aria-label="Cambiar tu foto"><img id="profileImg" alt="" hidden><span id="profileIni">C</span></button><div><input id="profileName" maxlength="20" placeholder="Tu nombre" aria-label="Tu nombre"><p class="hint">Sale en el saludo de Inicio y en el ranking. Se queda solo en tu móvil.</p></div></div>
+  <div class="row"><button id="profilePhoto" type="button" class="btn primary">Cambiar la foto</button><button id="profileNoPhoto" type="button" class="btn">Quitar la foto</button></div>
+</dialog>
+<dialog id="nameDlg" class="sheet name-dlg">
+  <form id="nameForm" method="dialog">
+    <h3 id="nameTitle">Nombre de la playlist</h3>
+    <input id="nameInput" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="Nombre">
+    <div class="row"><button value="cancel" type="button" id="nameCancel" class="btn">Cancelar</button><button value="ok" class="btn primary">Guardar</button></div>
+  </form>
+</dialog>
+<dialog id="mixDlg" class="sheet mix-dlg">
+  <div class="sheet-head"><h3>Mezclador</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
+  <p class="hint">Dos platos para mezclar tus canciones. Sin conexión funciona con las de Descargadas. Las de YouTube no se pueden mezclar porque YouTube no deja tocar su sonido.</p>
+  <div class="decks">
+    <div class="deck" data-deck="A">
+      <div class="deck-head"><b>A</b><select class="deck-pick" data-noi18n aria-label="Canción del plato A"></select></div>
+      <div class="deck-disc"><span></span></div>
+      <p class="deck-time">0:00</p>
+      <button type="button" class="btn deck-play">Play</button>
+      <label>Volumen <input type="range" class="d-vol" min="0" max="1.2" step="0.05" value="1"></label>
+      <label>Velocidad <input type="range" class="d-tempo" min="0.8" max="1.2" step="0.01" value="1"></label>
+      <label>Graves <input type="range" class="d-low" min="-15" max="15" step="1" value="0"></label>
+      <label>Agudos <input type="range" class="d-high" min="-15" max="15" step="1" value="0"></label>
+    </div>
+    <div class="deck" data-deck="B">
+      <div class="deck-head"><b>B</b><select class="deck-pick" data-noi18n aria-label="Canción del plato B"></select></div>
+      <div class="deck-disc"><span></span></div>
+      <p class="deck-time">0:00</p>
+      <button type="button" class="btn deck-play">Play</button>
+      <label>Volumen <input type="range" class="d-vol" min="0" max="1.2" step="0.05" value="1"></label>
+      <label>Velocidad <input type="range" class="d-tempo" min="0.8" max="1.2" step="0.01" value="1"></label>
+      <label>Graves <input type="range" class="d-low" min="-15" max="15" step="1" value="0"></label>
+      <label>Agudos <input type="range" class="d-high" min="-15" max="15" step="1" value="0"></label>
+    </div>
+  </div>
+  <div class="xfader"><b>A</b><input id="xfader" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Crossfader"><b>B</b></div>
+  <canvas id="mixMeter" width="320" height="28" aria-hidden="true"></canvas>
+  <section class="bar-sec">
+    <h4>Mix automático</h4>
+    <p class="hint">Elige una lista y la app encadena las canciones mezclando el final de una con el principio de la siguiente.</p>
+    <select id="mixSrc" data-noi18n aria-label="Lista para el mix"></select>
+    <label class="bg-dim">Segundos de mezcla <input id="mixOverlap" type="range" min="3" max="15" step="1" value="8"> <output id="mixOverlapOut">8 s</output></label>
+    <div class="row"><button id="mixAuto" type="button" class="btn primary">Mix automático</button><button id="mixStop" type="button" class="btn">Parar</button></div>
+    <p id="mixNow" class="hint" data-noi18n></p>
+  </section>
+  <section class="bar-sec">
+    <h4>Grabar el mix</h4>
+    <p class="hint">Se guarda en MP3 en Descargadas para escucharlo y compartirlo.</p>
+    <div class="row"><button id="mixRec" type="button" class="btn rec-btn">Grabar</button><span id="mixRecTime" class="hint"></span></div>
+  </section>
+</dialog>
+<dialog id="karaDlg" class="sheet kara-dlg">
+  <h3>Karaoke</h3>
+  <p class="hint"><strong id="karaSong" data-noi18n></strong><br>Esta canción tiene letra para cantar.</p>
+  <div class="kara-opts">
+    <button id="karaSolo" class="btn primary"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><span><strong>Cantar solo</strong><small>Con la letra en pantalla y tu puntuación</small></span></button>
+    <button id="karaGroup" class="btn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 1.9 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg><span><strong>Con más gente</strong><small>Combate por turnos en este móvil y reto por enlace</small></span></button>
+  </div>
+  <form method="dialog"><button class="btn" value="cancel">Cancelar</button></form>
+</dialog>
+<dialog id="battleDlg">
+  <form method="dialog">
+    <h3>Combate de karaoke</h3>
+    <p class="hint">Canción: <strong id="bSong"></strong>. Cantáis por turnos en este móvil y gana quien saque más puntuación. Al final puedes enviar el resultado como reto a otros amigos que tengan la app.</p>
+    <div id="bPlayers"><input placeholder="Jugador 1" aria-label="Jugador 1"><input placeholder="Jugador 2" aria-label="Jugador 2"></div>
+    <div class="row"><button type="button" id="bAddPlayer" class="btn">Añadir jugador</button></div>
+    <div class="row"><button value="cancel" class="btn">Cancelar</button><button id="bStart" class="btn primary">Empezar</button></div>
+  </form>
+</dialog>
+<dialog id="sleepDlg">
+  <h3>Temporizador de apagado</h3>
+  <p class="hint">La música bajará de volumen poco a poco y se parará.</p>
+  <div class="grid3">
+    <button class="btn" data-min="5">5 min</button><button class="btn" data-min="15">15 min</button><button class="btn" data-min="30">30 min</button>
+    <button class="btn" data-min="45">45 min</button><button class="btn" data-min="60">1 hora</button><button class="btn" data-min="90">1 h 30</button>
+    <button class="btn" data-min="end">Al acabar la canción</button><button class="btn danger" data-min="0">Cancelar</button>
+  </div>
+  <form method="dialog"><button class="btn">Cerrar</button></form>
+</dialog>
+<dialog id="devDlg">
+  <h3>Conectar con otros dispositivos</h3>
+  <div class="devlist">
+    <button id="devAirplay" class="btn">AirPlay (Apple TV, HomePod, altavoces)</button>
+    <button id="devCast" class="btn">Chromecast y otros dispositivos de la red</button>
+    <button id="devSink" class="btn">Elegir altavoz o auriculares</button>
+    <p id="devNone" class="hint">Este navegador no permite elegir el dispositivo desde la app; usa el menú de sonido del sistema.</p>
+    <p class="hint">Bluetooth: empareja el altavoz o los auriculares en los ajustes del móvil y la música sonará por ellos.</p>
+    <button id="devSharePl" class="btn primary">Enviar una playlist a otro móvil o tablet</button>
+  </div>
+  <form method="dialog"><button class="btn">Cerrar</button></form>
+</dialog>
+<dialog id="soundDlg" class="sheet">
+  <div class="sheet-head"><h3>Sonido</h3><form method="dialog"><button class="btn">Cerrar</button></form></div>
+  <section id="secEq">
+    <div class="row between"><h4>Ecualizador</h4><label class="switch"><input id="eqOn" type="checkbox" aria-label="Activar ecualizador"><span></span></label></div>
+    <div id="eqPresets" class="chips"></div>
+    <canvas id="eqSpec" class="spec" width="640" height="130" aria-label="Espectro de bandas"></canvas>
+    <div id="eqBands" class="bands"></div>
+    <p id="eqNote" class="hint"></p>
+  </section>
+  <section id="secXf">
+    <div class="row between"><h4>Fundido entre canciones</h4><label class="switch"><input id="xfOn" type="checkbox" aria-label="Activar fundido"><span></span></label></div>
+    <p class="hint">La siguiente canción empieza a sonar antes de que acabe la actual, mezclándose suavemente.</p>
+    <label class="eq">Duración <input id="xfSecs" type="range" min="1" max="30" step="1"><span id="xfLabel"></span></label>
+    <button id="xfDemo" type="button" class="btn">Probar con la canción actual</button>
+  </section>
+  <section id="secQuality">
+    <h4>Calidad</h4>
+    <fieldset class="quality">
+      <label><input type="radio" name="quality" value="max"> Máxima</label>
+      <label><input type="radio" name="quality" value="high"> Alta</label>
+      <label><input type="radio" name="quality" value="saver"> Ahorro de datos</label>
+    </fieldset>
+    <p id="qualityText" class="hint"></p>
+    <p class="hint">Cada fuente tiene su propia calidad: Audius da la calidad que sube el artista y YouTube decide la suya según tu conexión.</p>
+  </section>
+</dialog>
+<dialog id="exportDlg">
+  <h3>Exportar "<span id="exName"></span>"</h3>
+  <div class="devlist">
+    <button class="btn primary" data-ex="dl" id="exDownloadAll">Descargar al móvil las canciones permitidas</button>
+    <button class="btn" data-ex="backup">Copia para CantaMusica en otro dispositivo (con tu música)</button>
+    <button class="btn" data-ex="share">Enviar la lista por enlace</button>
+    <button class="btn" data-ex="csv">CSV para pasarla a Spotify, Amazon o YouTube Music (con TuneMyMusic)</button>
+    <button class="btn" data-ex="m3u">M3U para VLC y otros reproductores</button>
+    <button class="btn" data-ex="txt">Texto (Artista - Título)</button>
+  </div>
+  <p id="exStatus" class="hint"></p>
+  <form method="dialog"><button class="btn">Cerrar</button></form>
+</dialog>
+<dialog id="openDlg">
+  <h3>Escuchar entera en tu app</h3>
+  <p class="hint"><strong id="openSong" data-noi18n></strong><br>Se abre en la app que tengas instalada, con tu sesión ya iniciada.</p>
+  <div id="openLinks" class="devlist"></div>
+  <form method="dialog"><button class="btn">Cerrar</button></form>
+</dialog>
+<dialog id="editDlg">
+  <form method="dialog">
+    <h3>Editar canción</h3>
+    <div class="edimg"><img id="edImg" alt=""><div class="row"><button type="button" id="edPick" class="btn">Cambiar imagen</button><button type="button" id="edReset" class="btn">Imagen original</button></div></div>
+    <label>Título <input id="edTitle"></label>
+    <label>Artista <input id="edArtist"></label>
+    <label>Álbum <input id="edAlbum"></label>
+    <div class="row"><button value="cancel" class="btn">Cancelar</button><button value="ok" class="btn primary">Guardar</button></div>
+  </form>
+</dialog>
+<div id="challengeBanner" class="banner" hidden>
+  <p id="chText"></p>
+  <div class="row"><button id="chAccept" class="btn primary">Aceptar el reto</button><button id="chDismiss" class="btn">Ahora no</button></div>
+</div>
+<div id="reader" class="reader" hidden>
+  <div class="reader-bar">
+    <button id="rdClose" class="btn small">Volver</button>
+    <strong id="rdTitle"></strong>
+    <button id="rdSmaller" class="btn small" aria-label="Letra más pequeña">A-</button>
+    <button id="rdBigger" class="btn small" aria-label="Letra más grande">A+</button>
+    <button id="rdTheme" class="btn small" aria-label="Cambiar colores">Tema</button>
+  </div>
+  <div id="rdBody" class="reader-body"></div>
+  <div class="reader-nav">
+    <button id="rdPrev" class="btn small">Anterior</button>
+    <select id="rdToc" aria-label="Capítulo"></select>
+    <button id="rdNext" class="btn small">Siguiente</button>
+  </div>
+</div>
+
+<dialog id="patryckDlg" class="sheet patryck-dlg">
+  <div class="sheet-head"><h3><span class="p-ava">P</span> PATRYCK</h3><form method="dialog"><button class="btn">Cerrar</button></form></div>
+  <div id="pMsgs" data-noi18n class="p-msgs" aria-live="polite"></div>
+  <div id="pChips" class="chips p-chips">
+    <button class="chip" data-say="Recomiéndame canciones para cantar en karaoke">Recomiéndame canciones</button>
+    <button class="chip" data-say="¿Qué está sonando?">¿Qué suena?</button>
+    <button class="chip" data-say="Apaga la música en 30 minutos">Apagar en 30 min</button>
+    <button class="chip" data-say="Quiero tararear una canción">Tararear</button>
+    <button class="chip" data-say="Ayuda">¿Qué sabes hacer?</button>
+  </div>
+  <form id="pForm" class="p-form">
+    <button id="pMic" type="button" class="ic p-mic" aria-label="Hablar"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+    <input id="pInput" autocomplete="off" placeholder="Escribe o pulsa el micro" aria-label="Mensaje para PATRYCK">
+    <button class="btn primary">Enviar</button>
+  </form>
+  <label class="p-voice"><input id="pVoice" type="checkbox" checked> PATRYCK responde en voz alta</label>
+  <label class="p-voice"><input id="pWake" type="checkbox" checked> Escuchar cuando digo "Patrick"</label>
+  <p class="hint p-wake-state"><span id="pWakeState"></span> <button id="pWakeHelp" type="button" class="btn small">¿Cómo se usa?</button></p>
+</dialog>
+
+<dialog id="bgDlg" class="sheet kara-dlg">
+  <h3>Foto de fondo</h3>
+  <p class="hint">Pon una foto tuya detrás de la pantalla de reproducción y de toda la app.</p>
+  <img id="bgPreview" class="bg-preview" alt="" hidden>
+  <label class="p-voice"><input id="bgSongOnly" type="checkbox"> Solo para la canción que suena: <strong id="bgSong"></strong></label>
+  <label class="bg-dim">Oscurecer la foto <input id="bgDim" type="range" min="0" max="80" step="5" value="45"></label>
+  <div class="kara-opts">
+    <label class="btn primary file-btn"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"/></svg><span><strong>Elegir foto</strong><small>De la galería o la cámara</small></span><input id="bgFile" type="file" accept="image/*" hidden></label>
+    <button id="bgRemove" class="btn"><span><strong>Quitar foto</strong><small>Vuelve al fondo con la carátula</small></span></button>
+  </div>
+  <section class="bar-sec">
+    <h4>Barra de música</h4>
+    <p class="hint">La barra pequeña de abajo, la que se ve en todas las pantallas.</p>
+    <div id="barModes" class="chips">
+      <button type="button" class="chip" data-bar="none">Sin imagen</button>
+      <button type="button" class="chip" data-bar="cover">Carátula de la canción</button>
+      <button type="button" class="chip" data-bar="same">La foto de fondo</button>
+      <button type="button" class="chip" data-bar="photo">Otra foto mía</button>
+    </div>
+    <div id="barPreview" class="bar-preview"><img alt="" src="icons/icon-192.png"><div><strong>Así se verá</strong><span>Barra de música</span></div></div>
+    <label class="bg-dim">Oscurecer <input id="barDim" type="range" min="0" max="80" step="5" value="40"></label>
+    <label class="btn file-btn bar-file"><span>Elegir foto para la barra</span><input id="barFile" type="file" accept="image/*" hidden></label>
+  </section>
+  <form method="dialog"><button class="btn" value="cancel">Cerrar</button></form>
+</dialog>
+<dialog id="thumbDlg" class="sheet kara-dlg">
+  <h3>Personalizar la barra de la canción</h3>
+  <h4>Botón de la barra de progreso</h4>
+  <div class="thumb-demo"><input id="thumbDemo" type="range" min="0" max="100" value="40" aria-label="Vista previa"></div>
+  <div id="thumbKinds" class="thumb-kinds"></div>
+  <label class="bg-dim">Tamaño <input id="thumbSize" type="range" min="16" max="44" step="2" value="26"></label>
+  <label class="btn file-btn"><span>Usar mi imagen o icono</span><input id="thumbFile" type="file" accept="image/*" hidden></label>
+  <section class="bar-sec">
+    <h4>Imagen dentro de la barra</h4>
+    <p class="hint">La parte de la barra que avanza mientras suena la canción puede llevar una imagen.</p>
+    <div id="fillModes" class="chips">
+      <button type="button" class="chip" data-fill="color">Color normal</button>
+      <button type="button" class="chip" data-fill="cover">Carátula de la canción</button>
+      <button type="button" class="chip" data-fill="photo">Mi imagen</button>
+    </div>
+    <h4>Color de la barra</h4>
+    <div id="fillColors" class="swatches"></div>
+    <h4>Forma de la barra</h4>
+    <div id="fillShapes" class="chips">
+      <button type="button" class="chip" data-shape="onda">Onda</button><button type="button" class="chip" data-shape="redonda">Redondeada</button>
+      <button type="button" class="chip" data-shape="recta">Recta</button>
+      <button type="button" class="chip" data-shape="brillo">Con brillo</button>
+      <button type="button" class="chip" data-shape="arcoiris">Arcoíris</button>
+    </div>
+    <label class="bg-dim">Grosor <input id="fillSize" type="range" min="4" max="18" step="2" value="10"></label>
+    <label class="btn file-btn"><span>Elegir imagen para la barra</span><input id="fillFile" type="file" accept="image/*" hidden></label>
+    <button id="thumbToBg" type="button" class="btn">Fondo de la barra de música</button>
+  </section>
+  <form method="dialog"><button class="btn" value="cancel">Listo</button></form>
+</dialog>
+<dialog id="seekDlg" class="sheet kara-dlg">
+  <h3>Ir al minuto que quieras</h3>
+  <p class="hint">La canción dura <strong id="seekTotal">0:00</strong>.</p>
+  <form id="seekForm" class="seek-form">
+    <label>Minuto <input id="seekMin" type="number" min="0" max="600" inputmode="numeric" value="0"></label>
+    <label>Segundo <input id="seekSec" type="number" min="0" max="59" inputmode="numeric" value="0"></label>
+    <button class="btn primary">Ir</button>
+  </form>
+  <form method="dialog"><button class="btn" value="cancel">Cancelar</button></form>
+</dialog>
+<div id="toast" role="status"></div>
+<script src="js/vendor/lame.min.js"></script>
+<script src="js/vendor/qrcode.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
