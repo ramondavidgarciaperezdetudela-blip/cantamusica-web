@@ -313,7 +313,7 @@ async function searchOnlyYouTube() {
   } catch (err) { $('#results').innerHTML = `<p class="hint">No se pudo buscar en YouTube: ${esc(err.message)}</p>`; }
 }
 
-// Descargar con otra app: se envía el enlace del vídeo a una app instalada (CantaMusica no descarga de YouTube)
+// Descargar con otra app: se envía el enlace del vídeo a una app instalada (RITMO no descarga de YouTube)
 const ytUrl = t => `https://www.youtube.com/watch?v=${encodeURIComponent(t.videoId)}`;
 let extTrack = null;
 function openExternal(t) {
@@ -403,7 +403,7 @@ $('#plExport').onclick = () => {
   $('#exDownloadAll').disabled = !can;
   $('#exportDlg').showModal();
 };
-const safeName = n => (n || 'CantaMusica').replace(/[\\/:*?"<>|]/g, '').trim() || 'CantaMusica';
+const safeName = n => (n || 'RITMO').replace(/[\\/:*?"<>|]/g, '').trim() || 'RITMO';
 $('#exportDlg').onclick = async e => {
   const b = e.target.closest('button[data-ex]'); if (!b) return;
   const p = openPl, kind = b.dataset.ex;
@@ -473,7 +473,7 @@ $('#impFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   const txt = await f.text(); const ext = f.name.toLowerCase().split('.').pop();
   e.target.value = '';
-  if (ext === 'cantamusica' || ext === 'json') { try { await importBackup(txt); show('playlists'); } catch (err) { toast('Ese archivo no es una copia de CantaMusica'); } return; }
+  if (ext === 'cantamusica' || ext === 'json') { try { await importBackup(txt); show('playlists'); } catch (err) { toast('Ese archivo no es una copia de RITMO'); } return; }
   const items = ext === 'csv' ? parseCSV(txt) : (ext === 'm3u' || ext === 'm3u8') ? parseM3U(txt) : parseTextList(txt);
   runImport($('#impName').value.trim() || f.name.replace(/\.\w+$/, ''), items);
 };
@@ -606,7 +606,7 @@ async function exportBackup(onlyPlaylists = null, includeAudio = $('#bkAudio')?.
   const art = {}; for (const k of Object.keys(customArt)) if (!onlyPlaylists || ids.has(k) || pls.some(p => 'pl:' + p.id === k)) art[k] = customArt[k];
   const data = buildBackup({ playlists: pls, downloads: dls, recordings: recs, customArt: art, settings: { shuffle, repeat } }, audio);
   const date = new Date().toISOString().slice(0, 10);
-  const name = onlyPlaylists ? `${safeName(pls[0].name)}.cantamusica` : `Mi biblioteca CantaMusica ${date}.cantamusica`;
+  const name = onlyPlaylists ? `${safeName(pls[0].name)}.cantamusica` : `Mi biblioteca RITMO ${date}.cantamusica`;
   await saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
   $('#bkStatus').textContent = `Copia lista: ${pls.length} listas, ${dls.length} canciones guardadas${includeAudio ? ' (con sus archivos)' : ''}.`;
 }
@@ -625,7 +625,7 @@ $('#bkExport').onclick = () => exportBackup();
 $('#bkImport').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { const st = await importBackup(await f.text()); $('#bkStatus').textContent = `Copia importada: ${st.playlists} listas nuevas, ${st.songs} canciones y ${st.files} archivos.`; renderDownloads(); }
-  catch (err) { toast(err.message.includes('JSON') ? 'Ese archivo no es una copia de CantaMusica' : err.message); }
+  catch (err) { toast(err.message.includes('JSON') ? 'Ese archivo no es una copia de RITMO' : err.message); }
   e.target.value = '';
 };
 // Reduce una imagen (por ejemplo la carátula que viene dentro del MP3) a 300 px
@@ -945,7 +945,7 @@ async function openWebPip() {
     g.fillStyle = grad; g.fillRect(0, 0, 480, 480);
     try { if (img.complete && img.naturalWidth) g.drawImage(img, 0, 0, 480, 480); } catch {}
     g.fillStyle = '#000a'; g.fillRect(0, 360, 480, 120);
-    g.fillStyle = '#fff'; g.font = 'bold 30px system-ui, sans-serif'; g.fillText((t?.title || 'CantaMusica').slice(0, 26), 20, 408);
+    g.fillStyle = '#fff'; g.font = 'bold 30px system-ui, sans-serif'; g.fillText((t?.title || 'RITMO').slice(0, 26), 20, 408);
     g.font = '24px system-ui, sans-serif'; g.fillStyle = '#ddd'; g.fillText((t?.artist || '').slice(0, 32), 20, 446);
     const d = player.duration || 0; g.fillStyle = '#ff4f9a'; g.fillRect(0, 474, d ? 480 * (player.currentTime / d) : 0, 6);
   };
@@ -1032,7 +1032,7 @@ $('#devSharePl').onclick = async () => {
   const data = { v: 1, name: p.name, t: p.tracks.filter(t => !t.local).slice(0, 60).map(t => [t.title, t.artist]) };
   const code = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const url = `${location.origin}${location.pathname}#pl=${code}`;
-  if (navigator.share) { try { await navigator.share({ title: p.name, text: `Playlist "${p.name}" para CantaMusica`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  if (navigator.share) { try { await navigator.share({ title: p.name, text: `Playlist "${p.name}" para RITMO`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast(`Enlace de "${p.name}" copiado`); } catch { prompt('Copia este enlace y ábrelo en el otro dispositivo', url); }
 };
 function checkSharedPlaylist() {
@@ -1303,7 +1303,7 @@ function tickNowPlaying() {
 
 // Icono de la app
 const ICONS = [
-  { id: 'clasico', name: 'Clásico' }, { id: 'neon', name: 'Neón' }, { id: 'dorado', name: 'Noche dorada' }, { id: 'atardecer', name: 'Atardecer' },
+  { id: 'clasico', name: 'Ritmo' }, { id: 'neon', name: 'Neón' }, { id: 'dorado', name: 'Noche dorada' }, { id: 'atardecer', name: 'Atardecer' },
 ];
 const iconSrc = (id, size = 192) => id === 'propio' && ls.get('cm_icon_own', null) ? ls.get('cm_icon_own') : `icons/variantes/${id === 'propio' ? 'clasico' : id}-${size}.png`;
 function applyIcon(id, save = true) {
@@ -1312,7 +1312,7 @@ function applyIcon(id, save = true) {
   document.querySelector('link[rel=icon]')?.setAttribute('href', iconSrc(id));
   document.querySelector('link[rel=apple-touch-icon]')?.setAttribute('href', iconSrc(id, 512));
   // Manifiesto con el icono elegido (lo usa Android/Chrome al instalar la web)
-  const man = { name: 'CantaMusica - música y karaoke', short_name: 'CantaMusica', start_url: location.pathname, scope: './', display: 'standalone', background_color: '#0e0c17', theme_color: '#0e0c17', lang: 'es',
+  const man = { name: 'RITMO - música y karaoke', short_name: 'RITMO', start_url: location.pathname, scope: './', display: 'standalone', background_color: '#0e0c17', theme_color: '#0e0c17', lang: 'es',
     icons: [{ src: new URL(iconSrc(id), location.href).href, sizes: '192x192', type: 'image/png' }, { src: new URL(iconSrc(id, 512), location.href).href, sizes: '512x512', type: 'image/png' }] };
   if (location.protocol !== 'file:') document.querySelector('link[rel=manifest]')?.setAttribute('href', URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' })));
   document.querySelectorAll('#iconPicker button').forEach(b => b.classList.toggle('on', b.dataset.icon === id));
@@ -1355,7 +1355,7 @@ $('#ownIconFile').onchange = async e => {
   ls.set('cm_icon_own', data); applyIcon('propio'); renderOwnIcon();
   const sp = isNative() && window.Capacitor.registerPlugin?.('SegundoPlano');
   if (sp?.accesoDirecto) {
-    try { await sp.accesoDirecto({ nombre: 'CantaMusica', imagen: data }); toast('Acepta el aviso de Android y tendrás CantaMusica con tu icono en la pantalla de inicio'); }
+    try { await sp.accesoDirecto({ nombre: 'RITMO', imagen: data }); toast('Acepta el aviso de Android y tendrás RITMO con tu icono en la pantalla de inicio'); }
     catch (err) { toast(err.message || 'No se pudo crear el acceso directo'); }
   } else toast('Tu icono ya se ve en la app. En la app de Android se crea además un acceso directo con él');
 };
@@ -1601,7 +1601,7 @@ async function saveMixRecording() {
   toast('Guardando el mix en MP3...');
   let mp3; try { mp3 = await toMp3(raw, 192); } catch { mp3 = raw; }
   const d = new Date(), name = `${tr('Mi mix')} ${d.toLocaleDateString()} ${d.toTimeString().slice(0, 5)}`;
-  const t = { id: 'mix:' + Date.now().toString(36), title: name, artist: 'CantaMusica', album: tr('Mezclador'), source: 'Mi mix', local: true, full: true, downloadable: false, fileExport: true, artwork: '', duration: 0 };
+  const t = { id: 'mix:' + Date.now().toString(36), title: name, artist: 'RITMO', album: tr('Mezclador'), source: 'Mi mix', local: true, full: true, downloadable: false, fileExport: true, artwork: '', duration: 0 };
   try { const a = new Audio(URL.createObjectURL(mp3)); await new Promise(r => { a.onloadedmetadata = r; a.onerror = r; setTimeout(r, 3000); }); if (isFinite(a.duration)) t.duration = Math.round(a.duration); } catch {}
   await audioDB.put(t.id, mp3);
   downloads.push({ ...t, savedAt: Date.now() }); ls.set('cm_downloads', downloads);
@@ -1722,11 +1722,11 @@ async function shareBackupToDrive() {
   try {
     if (isNative() && cap?.Plugins?.Filesystem && cap?.Plugins?.Share) {
       const { uri } = await cap.Plugins.Filesystem.writeFile({ path: 'compartir/' + BK_FILE, data: text, directory: 'CACHE', encoding: 'utf8', recursive: true });
-      await cap.Plugins.Share.share({ title: 'Copia de CantaMusica', text: tr('Elige Google Drive para guardar tus listas en tu cuenta'), files: [uri], dialogTitle: tr('Guardar en Google Drive') });
+      await cap.Plugins.Share.share({ title: 'Copia de RITMO', text: tr('Elige Google Drive para guardar tus listas en tu cuenta'), files: [uri], dialogTitle: tr('Guardar en Google Drive') });
       return;
     }
     const file = new File([text], BK_FILE, { type: 'application/json' });
-    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Copia de CantaMusica' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Copia de RITMO' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     await saveBlob(new Blob([text], { type: 'application/json' }), BK_FILE);
     toast('Sube ese archivo a tu Google Drive para tenerlo siempre');
   } catch (e) { if (e?.name !== 'AbortError' && !/cancel/i.test(e?.message || '')) toast(e.message); }
@@ -1759,7 +1759,7 @@ async function restoreText(text, fromAccount) {
     renderPlaylists(); renderDownloads?.();
     toast(`${fromAccount ? tr('Tus listas han vuelto desde tu cuenta') + '. ' : ''}${tr('Recuperadas')}: ${st.playlists} ${tr('listas')}, ${st.songs} ${tr('canciones')}`);
     setTimeout(() => location.reload(), 1500);   // para aplicar también el aspecto y los ajustes guardados
-  } catch (e) { toast(/JSON/.test(e.message) ? 'Ese archivo no es una copia de CantaMusica' : e.message); }
+  } catch (e) { toast(/JSON/.test(e.message) ? 'Ese archivo no es una copia de RITMO' : e.message); }
 }
 $('#restoreFile').onchange = e => { restoreFrom(e.target.files[0]); e.target.value = ''; };
 $('#restoreFile2').onchange = e => { restoreFrom(e.target.files[0]); e.target.value = ''; };
@@ -1949,8 +1949,8 @@ $('#codeCopy').onclick = async () => { const c = $('#codeOut').value; window.__c
 $('#codeShare').onclick = async () => {
   const text = $('#codeOut').value, share = window.Capacitor?.Plugins?.Share;
   try {
-    if (share && isNative()) await share.share({ title: 'CantaMusica', text, dialogTitle: tr('Enviar código') });
-    else if (navigator.share) await navigator.share({ title: 'CantaMusica', text });
+    if (share && isNative()) await share.share({ title: 'RITMO', text, dialogTitle: tr('Enviar código') });
+    else if (navigator.share) await navigator.share({ title: 'RITMO', text });
     else $('#codeCopy').click();
   } catch {}
 };
@@ -1968,7 +1968,7 @@ async function applyCode(code) {
     toast(`${tr('Listas añadidas')}: ${r.lists} ${tr('nuevas')}, ${r.songs} ${tr('canciones')}`);
     $('#codeIn').value = '';
     return r;
-  } catch (e) { toast(/CantaMusica/.test(e.message) ? e.message : 'Ese código no es de CantaMusica'); return null; }
+  } catch (e) { toast(/RITMO/.test(e.message) ? e.message : 'Ese código no es de RITMO'); return null; }
 }
 $('#codeApply').onclick = () => { const c = $('#codeIn').value.trim(); if (!c) return toast('Pega aquí el código CM1...'); applyCode(c); };
 $('#codeScan').onclick = async () => {
@@ -2005,8 +2005,8 @@ $('#rankAdd').onclick = () => {
 };
 $('#rankList').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; rankCfg.friends = rankCfg.friends.filter(f => f.name !== b.dataset.del); ls.set('cm_rank', rankCfg); renderRank(); };
 $('#rankShare').onclick = async () => {
-  const text = `${tr('Mi código de jugador de CantaMusica')}: ${$('#rankMyCode').textContent}`; const share = window.Capacitor?.Plugins?.Share; window.__rankShared = text;
-  try { if (share && isNative()) await share.share({ title: 'CantaMusica', text }); else if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Código copiado'); } } catch {}
+  const text = `${tr('Mi código de jugador de RITMO')}: ${$('#rankMyCode').textContent}`; const share = window.Capacitor?.Plugins?.Share; window.__rankShared = text;
+  try { if (share && isNative()) await share.share({ title: 'RITMO', text }); else if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Código copiado'); } } catch {}
 };
 
 // ---------- Sala DJ: pads, ritmo, efectos y luces ----------
@@ -2233,7 +2233,7 @@ audio.addEventListener('playing', async () => {
   if (ls.get('cm_battery_asked', false)) return;
   const libre = await checkBattery(); if (libre !== false) return;
   ls.set('cm_battery_asked', true);
-  if (confirm('Para que la música siga con la pantalla apagada, Android tiene que dejar a CantaMusica fuera del ahorro de batería. ¿Lo activo ahora?')) $('#batteryBtn').click();
+  if (confirm('Para que la música siga con la pantalla apagada, Android tiene que dejar a RITMO fuera del ahorro de batería. ¿Lo activo ahora?')) $('#batteryBtn').click();
 });
 
 // Controles del apartado Descargadas
@@ -2314,7 +2314,7 @@ function songLink(t) {
 async function shareSong(t, withFile) {
   const name = `${t.artist ? t.artist + ' - ' : ''}${t.title}`;
   const url = songLink(t);
-  const text = tr('Escucha esta canción') + ': ' + name + (url ? '' : ' (CantaMusica)');
+  const text = tr('Escucha esta canción') + ': ' + name + (url ? '' : ' (RITMO)');
   window.__lastShare = { name, url, withFile: false };
   // Las canciones propias o de descarga libre guardadas en el móvil se pueden enviar como archivo MP3
   if ((withFile || !url) && t.fileExport !== false && !t.videoId) {
@@ -2611,7 +2611,7 @@ function showResults() {
 }
 $('#bShare').onclick = async () => {
   const url = challengeLink(location.origin + location.pathname, { song: battle.song, results: battle.all });
-  const text = `Te reto a cantar "${battle.song.title}" en CantaMusica. Mi puntuación: ${battle.all[0].score} %`;
+  const text = `Te reto a cantar "${battle.song.title}" en RITMO. Mi puntuación: ${battle.all[0].score} %`;
   if (navigator.share) { try { await navigator.share({ title: 'Reto de karaoke', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Enlace del reto copiado'); }
   catch { prompt('Copia este enlace y envíaselo a tu amigo', url); }
@@ -2980,7 +2980,7 @@ async function pHandle(text, opts = {}) {
   const c = parseCommand(text);
   if (c) {
     switch (c.action) {
-      case 'hello': return pSay('Hola, soy PATRYCK, tu asistente de CantaMusica. ¿Qué te pongo?');
+      case 'hello': return pSay('Hola, soy PATRYCK, tu asistente de RITMO. ¿Qué te pongo?');
       case 'help': return pSay(P_HELP);
       case 'play': return pPlay(c.arg);
       case 'search': $('#patryckDlg').close(); show('search'); $('#q').value = c.arg; $('#searchForm').requestSubmit(); return;
@@ -3173,7 +3173,7 @@ function goShortcut(seccion) {
 let profile = ls.get('cm_profile', { name: '', photo: '' });
 function profileName() { return (profile.name || rankCfg.name || '').trim(); }
 function renderProfile() {
-  const n = profileName(), ini = (n[0] || 'C').toUpperCase();
+  const n = profileName(), ini = (n[0] || 'R').toUpperCase();
   for (const [img, span] of [['#avatarImg', '#avatarIni'], ['#profileImg', '#profileIni']]) {
     $(img).hidden = !profile.photo; if (profile.photo) $(img).src = profile.photo; $(span).hidden = !!profile.photo; $(span).textContent = ini;
   }
@@ -3375,10 +3375,10 @@ $('#wrapList').onclick = () => {
 $('#wrapShare').onclick = async () => {
   const s = wrapData; if (!s?.plays) return toast('Todavía no hay música en este resumen');
   const name = wrapPeriod.length === 4 ? wrapPeriod : ymName(wrapPeriod);
-  const text = `${tr('Mi resumen de CantaMusica')} (${name}): ${s.minutes} ${tr('minutos')}, ${s.plays} ${tr('reproducciones')}. ${tr('Número 1')}: ${s.top[0].track.title} - ${s.top[0].track.artist} (${s.top[0].plays} ${tr('veces')}). ${tr('Artista favorito')}: ${s.artists[0]?.name || '-'}.`;
+  const text = `${tr('Mi resumen de RITMO')} (${name}): ${s.minutes} ${tr('minutos')}, ${s.plays} ${tr('reproducciones')}. ${tr('Número 1')}: ${s.top[0].track.title} - ${s.top[0].track.artist} (${s.top[0].plays} ${tr('veces')}). ${tr('Artista favorito')}: ${s.artists[0]?.name || '-'}.`;
   window.__lastShare = { text };
   const share = window.Capacitor?.Plugins?.Share;
-  try { if (share && isNative()) await share.share({ title: 'CantaMusica', text }); else if (navigator.share) await navigator.share({ title: 'CantaMusica', text }); else { await navigator.clipboard.writeText(text); toast('Resumen copiado'); } } catch {}
+  try { if (share && isNative()) await share.share({ title: 'RITMO', text }); else if (navigator.share) await navigator.share({ title: 'RITMO', text }); else { await navigator.clipboard.writeText(text); toast('Resumen copiado'); } } catch {}
 };
 $('#tileWrap').onclick = () => openWrap();
 
@@ -3451,7 +3451,7 @@ function openShare({ title, hint, qr, code, inTitle, inHint, apply }) {
 $('#shCopy').onclick = async () => { const c = $('#shOut').value; window.__copiedCode = c; try { await navigator.clipboard.writeText(c); } catch { $('#shOut').select(); document.execCommand?.('copy'); } toast('Copiado'); };
 $('#shSend').onclick = async () => {
   const text = $('#shOut').value, share = window.Capacitor?.Plugins?.Share; window.__lastShare = { text };
-  try { if (share && isNative()) await share.share({ title: 'CantaMusica', text }); else if (navigator.share) await navigator.share({ title: 'CantaMusica', text }); else $('#shCopy').click(); } catch {}
+  try { if (share && isNative()) await share.share({ title: 'RITMO', text }); else if (navigator.share) await navigator.share({ title: 'RITMO', text }); else $('#shCopy').click(); } catch {}
 };
 $('#shApply').onclick = () => { const c = $('#shIn').value.trim(); if (!c) return toast('Pega aquí el código CM1...'); shApply?.(c); };
 function scanQR(dlg, video, done) {
@@ -3474,13 +3474,13 @@ function scanQR(dlg, video, done) {
 }
 $('#shScan').onclick = () => scanQR($('#shareDlg'), $('#shCam'), v => { $('#shIn').value = v; shApply?.(v); });
 
-// QR de una canción: con la cámara de cualquier móvil se abre la canción; con CantaMusica se añade y suena
+// QR de una canción: con la cámara de cualquier móvil se abre la canción; con RITMO se añade y suena
 const SONG_LIST = 'Canciones que te pasan';
 async function openSongQr(t) {
   if (!t) return toast('Pon una canción primero');
   const link = songLink(t);
   const code = await encodeLists([{ name: SONG_LIST, tracks: [t] }]);
-  openShare({ title: 'Pasar la canción', hint: `${t.title}${t.artist ? ' - ' + t.artist : ''}. ${tr('Tu compañero escanea el QR con la cámara del móvil y se abre la canción. Si tiene CantaMusica, puede pegar el código en "Pasar listas" y se le añade.')}`, qr: link || code, code: link ? `${link}\n${code}` : code });
+  openShare({ title: 'Pasar la canción', hint: `${t.title}${t.artist ? ' - ' + t.artist : ''}. ${tr('Tu compañero escanea el QR con la cámara del móvil y se abre la canción. Si tiene RITMO, puede pegar el código en "Pasar listas" y se le añade.')}`, qr: link || code, code: link ? `${link}\n${code}` : code });
 }
 $('#npQr').onclick = () => openSongQr(current);
 // Lo que se escanea o se pega puede ser un enlace de canción (YouTube o Deezer)
@@ -3506,7 +3506,7 @@ $('#plCollab').onclick = async () => {
         const r = mergeLists(playlists, inc.slice(0, 1));
         store.save(playlists); openPlaylist(pl.id); $('#shIn').value = '';
         toast(`${r.songs} ${tr('canciones nuevas en')} "${pl.name}"`);
-      } catch { toast('Ese código no es de CantaMusica'); }
+      } catch { toast('Ese código no es de RITMO'); }
     },
   });
 };
@@ -3537,7 +3537,7 @@ async function openBlend() {
         renderPlaylists(); $('#shareDlg').close();
         toast(`${tr('Lista creada')}: ${name} (${mix.length} ${tr('canciones')})`);
         window.__lastBlend = name;
-      } catch { toast('Ese código no es de CantaMusica'); }
+      } catch { toast('Ese código no es de RITMO'); }
     },
   });
 }
@@ -3612,7 +3612,7 @@ $('#moreDlg .more-grid').onclick = e => {
 $('#hdrAvatar').onclick = () => $('#avatarBtn').click();
 function paintHdrAvatar() {
   const img = $('#hdrAvatar img'), sp = $('#hdrAvatar span');
-  img.hidden = !profile.photo; if (profile.photo) img.src = profile.photo; sp.hidden = !!profile.photo; sp.textContent = (profileName()[0] || 'C').toUpperCase();
+  img.hidden = !profile.photo; if (profile.photo) img.src = profile.photo; sp.hidden = !!profile.photo; sp.textContent = (profileName()[0] || 'R').toUpperCase();
 }
 paintHdrAvatar();
 // Al actualizar desde una versión anterior, se pone una vez el diseño nuevo (los colores guardados de antes lo tapaban)

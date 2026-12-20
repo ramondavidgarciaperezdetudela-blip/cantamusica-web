@@ -1,6 +1,6 @@
 {
-  "name": "CantaMusica - música y karaoke",
-  "short_name": "CantaMusica",
+  "name": "RITMO - música y karaoke",
+  "short_name": "RITMO",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

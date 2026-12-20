@@ -11,7 +11,7 @@ export function playlistToCSV(p) {
 
 export function playlistToTXT(p) { return p.tracks.map(t => `${t.artist ? t.artist + ' - ' : ''}${t.title}`).join('\n') + '\n'; }
 
-// M3U: lo abren VLC, Winamp, reproductores de Android y la propia CantaMusica
+// M3U: lo abren VLC, Winamp, reproductores de Android y la propia RITMO
 export function playlistToM3U(p) {
   const lines = ['#EXTM3U', `#PLAYLIST:${p.name}`];
   for (const t of p.tracks) {
@@ -57,7 +57,7 @@ export function buildBackup({ playlists, downloads, recordings, customArt, setti
 
 // Junta una copia con lo que ya hay sin duplicar listas ni canciones
 export function mergeBackup(state, backup) {
-  if (!backup || backup.format !== BACKUP_FORMAT) throw new Error('Este archivo no es una copia de CantaMusica');
+  if (!backup || backup.format !== BACKUP_FORMAT) throw new Error('Este archivo no es una copia de RITMO');
   const stats = { playlists: 0, songs: 0, files: 0 };
   const playlists = state.playlists.map(p => ({ ...p, tracks: [...p.tracks] }));
   for (const bp of backup.playlists || []) {

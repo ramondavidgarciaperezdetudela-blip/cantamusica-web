@@ -1,5 +1,5 @@
 // Guarda la app en caché para que abra sin conexión
-const CACHE = 'cantamusica-v21';
+const CACHE = 'cantamusica-v22';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/sources.js', 'js/lrc.js',
   'js/importers.js', 'js/db.js', 'js/karaoke.js', 'js/battle.js', 'js/ytplayer.js', 'js/library.js', 'js/games.js', 'js/mp3.js', 'js/books.js', 'js/patryck.js', 'js/i18n.js', 'js/mixer.js', 'js/home.js', 'js/vendor/qrcode.js', 'js/vendor/lame.min.js', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

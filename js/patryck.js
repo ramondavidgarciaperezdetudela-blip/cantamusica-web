@@ -1,4 +1,4 @@
-// PATRYCK: el asistente de CantaMusica.
+// PATRYCK: el asistente de RITMO.
 // Las órdenes de la app (poner música, crear listas, temporizador...) se entienden aquí mismo, al instante.
 // Las preguntas libres van a la IA gratuita de Pollinations, que no pide claves ni cuentas.
 
@@ -47,7 +47,7 @@ export function parseCommand(text) {
   return null;
 }
 
-export const SYSTEM = 'Eres PATRYCK, el asistente de la app de música y karaoke CantaMusica. Respondes siempre en español de España, en frases cortas, cercano y con humor suave, sin emojis. Sabes de música, artistas, letras, géneros, historia de la música, karaoke y canto, y también puedes charlar de cualquier tema. Si recomiendas canciones, añade al final una línea por canción con el formato exacto CANCION: Artista - Título (máximo 5). No inventes datos: si no lo sabes, dilo.';
+export const SYSTEM = 'Eres PATRYCK, el asistente de la app de música y karaoke RITMO. Respondes siempre en español de España, en frases cortas, cercano y con humor suave, sin emojis. Sabes de música, artistas, letras, géneros, historia de la música, karaoke y canto, y también puedes charlar de cualquier tema. Si recomiendas canciones, añade al final una línea por canción con el formato exacto CANCION: Artista - Título (máximo 5). No inventes datos: si no lo sabes, dilo.';
 
 // Pregunta a una IA gratuita (anónima, sin claves). Si una no contesta se prueba la siguiente,
 // y cada intento se corta a los pocos segundos para no dejarte esperando.

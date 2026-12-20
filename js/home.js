@@ -175,7 +175,7 @@ export async function encodeLists(playlists) {
 }
 export async function decodeLists(code) {
   code = String(code || '').replace(/\s+/g, '');
-  const m = /CM([01])([A-Za-z0-9_-]+)/.exec(code); if (!m) throw new Error('Ese código no es de CantaMusica');
+  const m = /CM([01])([A-Za-z0-9_-]+)/.exec(code); if (!m) throw new Error('Ese código no es de RITMO');
   let bytes = fromB64(m[2]);
   if (m[1] === '1') bytes = await pipe(bytes, new DecompressionStream('deflate-raw'));
   const data = JSON.parse(new TextDecoder().decode(bytes));
