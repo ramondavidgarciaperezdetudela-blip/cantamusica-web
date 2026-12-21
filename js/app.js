@@ -851,6 +851,7 @@ function notifySong(t) {
     try { const n = new Notification(titulo, { body: texto, icon: artOf(t), tag: 'cancion', silent: true }); setTimeout(() => n.close(), 6000); } catch {}
   }
 }
+let lockRecursion = false;
 async function playQueue(list, i) {
   queue = list; qi = i;
   let t = list[i]; if (!t || t.missing) return next();
@@ -867,6 +868,16 @@ async function playQueue(list, i) {
     else { toast('No encuentro una fuente para esta canción'); return; }
   }
   scorer.reset();
+  if (t.videoId && !downloads.some(d => d.id === t.id) && isLocked() && !lockRecursion) {
+    // Con el móvil bloqueado YouTube no suena: misma canción de fuente libre o la siguiente que pueda sonar
+    lockRecursion = true;
+    try {
+      const alt = await prepareScreenOffAlt(t).catch(() => null);
+      if (alt) { list[i] = { ...alt, title: t.title, artist: t.artist, artwork: t.artwork || alt.artwork, fromYouTube: t.videoId }; ytSwitchedInBg = alt.source || 'otra fuente'; lockRecursion = false; return playQueue(list, i); }
+      lockRecursion = false;
+      if (await playNextLockable(i + 1)) return;
+    } finally { lockRecursion = false; }
+  }
   if (t.videoId && !downloads.some(d => d.id === t.id)) {
     mode = 'yt'; audio.pause(); audio.removeAttribute('src');
     try { await yt.open(t.videoId); } catch (e) { toast(e.message); }
@@ -953,7 +964,8 @@ function nativeBg() {
   return bgPlugin ||= (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('SegundoPlano') : window.Capacitor.Plugins.SegundoPlano);
 }
 function mediaAction(a, pos) {
-  if (a === 'play' && player.paused && player.hasSource) player.play();
+  // Con el móvil bloqueado, "Reproducir" en una de YouTube pasa a una versión que sí suene
+  if (a === 'play' && player.paused && player.hasSource) { if (mode === 'yt' && isLocked()) { ytLastPlayingAt = Date.now(); keepPlayingLocked(); } else player.play(); }
   if (a === 'pause' && !player.paused) player.pause();
   if (a === 'next') next();
   if (a === 'prev') prev();
@@ -1003,12 +1015,42 @@ function setPip(on) {
   if (!on && document.body.dataset.pipOpened) { delete document.body.dataset.pipOpened; closeNowPlaying(); }
 }
 // YouTube no permite oír sus vídeos con la app escondida: se paran, salvo en la ventana flotante (el vídeo se ve)
+// En iPhone y en el navegador, al bloquear se puede dormir el sonido de la app (ecualizador, fundido, karaoke):
+// se despierta en cuanto se oculta y si el sistema lo interrumpe
+document.addEventListener('visibilitychange', () => { try { if (engine.ctx && engine.ctx.state !== 'running' && !player.paused) engine.ctx.resume(); } catch {} });
+setInterval(() => { try { if (document.hidden && engine.ctx && engine.ctx.state !== 'running' && mode === 'audio' && !audio.paused) engine.ctx.resume(); } catch {} }, 2000);
 document.addEventListener('visibilitychange', () => {
-  // YouTube no deja sonar con la pantalla apagada: si la misma canción está entera en una fuente legal, se cambia a ella sin cortar
-  if (document.hidden && mode === 'yt' && !player.paused && !pipActive && !webPip.active && switchToScreenOffAlt()) return;
-  if (document.hidden && mode === 'yt' && !player.paused && !pipActive && !webPip.active) { player.pause(); ytPausedInBg = true; }
-  if (!document.hidden && ytPausedInBg) { ytPausedInBg = false; toast('Las canciones de YouTube se paran al salir de la app. Usa la ventana flotante para seguir oyéndolas'); }
+  // 3.1.2: con el móvil bloqueado (también desde la ventana flotante) el móvil para los vídeos de YouTube.
+  // Para que la música no se corte, se pasa a la misma canción completa de una fuente libre o a la siguiente que pueda sonar.
+  if (document.hidden && mode === 'yt' && ytWasPlaying()) { keepPlayingLocked(); return; }
+  if (!document.hidden && ytPausedInBg) { ytPausedInBg = false; toast('Con el móvil bloqueado YouTube no deja sonar esa canción y no encontré otra versión ni otra canción que pudiera sonar'); }
 });
+// "¿Estaba sonando?" justo al bloquear: el reproductor de YouTube puede haberse parado ya
+let ytLastPlayingAt = 0;
+setInterval(() => { if (mode === 'yt' && !player.paused) ytLastPlayingAt = Date.now(); }, 500);
+const ytWasPlaying = () => !player.paused || Date.now() - ytLastPlayingAt < 2500;
+const isLocked = () => document.hidden;
+async function keepPlayingLocked() {
+  if (switchToScreenOffAlt()) return true;
+  const t = current;
+  if (t && screenOffAlt.forId === t.id && screenOffAlt.pending) { await screenOffAlt.pending; if (current === t && isLocked() && switchToScreenOffAlt()) return true; }
+  if (current !== t || !isLocked()) return false;
+  // Esta no tiene versión libre: se salta a la siguiente que sí pueda sonar con el móvil bloqueado
+  const ok = await playNextLockable(qi + 1);
+  if (!ok) { try { player.pause(); } catch {} ytPausedInBg = true; }
+  return ok;
+}
+// Busca desde la posición "from" una canción que suene con el móvil bloqueado (no de YouTube, o de YouTube con versión libre)
+async function playNextLockable(from, tries = 0) {
+  if (!queue.length || tries >= Math.min(queue.length, 12)) return false;
+  const i = ((from % queue.length) + queue.length) % queue.length; const t = queue[i];
+  if (!t || t.missing) return playNextLockable(i + 1, tries + 1);
+  if (!t.videoId || downloads.some(d => d.id === t.id)) { await playQueue(queue, i); return true; }
+  const alt = await prepareScreenOffAlt(t).catch(() => null);
+  if (alt) { queue[i] = { ...alt, title: t.title, artist: t.artist, artwork: t.artwork || alt.artwork, fromYouTube: t.videoId }; await playQueue(queue, i); ytSwitchedInBg = alt.source || 'otra fuente'; return true; }
+  return playNextLockable(i + 1, tries + 1);
+}
+window.__cmLock = { keepPlayingLocked, playNextLockable };
 let ytPausedInBg = false;
 
 // ---------- Pantalla apagada con canciones de YouTube ----------
@@ -1018,7 +1060,7 @@ let screenOffAlt = { forId: null, track: null, pending: null };
 const sameSong = (a, b) => normalizeText(a.title).replace(/\(.*?\)|\[.*?\]/g, '').trim() === normalizeText(b.title).replace(/\(.*?\)|\[.*?\]/g, '').trim()
   && (!a.artist || !b.artist || normalizeText(a.artist).includes(normalizeText(b.artist)) || normalizeText(b.artist).includes(normalizeText(a.artist)));
 function prepareScreenOffAlt(t) {
-  if (screenOffAlt.forId === t.id) return screenOffAlt.pending;
+  if (screenOffAlt.forId === t.id) return screenOffAlt.pending || Promise.resolve(screenOffAlt.track);
   screenOffAlt = { forId: t.id, track: null, pending: null };
   const local = downloads.find(d => !d.videoId && sameSong(d, t));
   if (local) { screenOffAlt.track = local; renderScreenOffNote(); return Promise.resolve(local); }
@@ -2395,7 +2437,12 @@ $('#bgCheckClose').onclick = () => $('#bgCheckDlg').close();
 $('#pipCheckBtn').onclick = () => openBgCheck(true);
 paintBgCheck();
 // La primera vez que suena algo, si el móvil tiene bloqueada la ventana flotante o limita la batería, se dice cómo arreglarlo
-audio.addEventListener('playing', () => { if (!ls.get('cm_bgcheck_told', false)) { ls.set('cm_bgcheck_told', true); setTimeout(() => openBgCheck(false), 1500); } }, { once: true });
+// 3.1.2: el aviso sale cada vez que abres la app y pones música mientras el móvil siga limitando la batería
+// (antes salía una sola vez y era fácil perderlo). Se puede apagar con "No volver a avisar".
+let bgToldThisSession = false;
+const bgCheckOnPlay = () => { if (bgToldThisSession || ls.get('cm_bgcheck_never', false)) return; bgToldThisSession = true; setTimeout(() => openBgCheck(false), 1200); };
+audio.addEventListener('playing', bgCheckOnPlay);
+$('#bgCheckNever').onclick = () => { ls.set('cm_bgcheck_never', true); $('#bgCheckDlg').close(); toast('Ya no te aviso. Lo tienes en Ajustes > Ventana flotante'); };
 window.__cmBg = { bgStatus, openBgCheck, paintBgCheck };
 // La primera vez que suena algo en la app de Android, se recuerda una sola vez este ajuste
 audio.addEventListener('playing', async () => {
@@ -3907,7 +3954,7 @@ applyCoversMove();
     else show(['home', 'search', 'playlists', 'downloads', 'karaoke', 'dj'].includes(sv) ? sv : 'home');
   }
 }
-window.__cm = { applyUi, renderTops, renderFollows, get follows() { return follows; }, openWrap, get stats() { return statsSt; }, set stats(v) { statsSt = v; }, fuseNow, renderFuse, giveGift, openSongQr, openBlend, setVol, get volLevel() { return volLevel; }, songFromLink, renderIrr, renderGenres, get giftCfg() { return giftCfg; }, renderStats, renderLibrary, renderForYou, get profile() { return profile; }, get homeFilter() { return homeFilter; }, get history() { return listenHist; }, get streak() { return streak; }, get chips() { return chipsSt; }, playNext, startRadio, openCode, applyCode, playPad, applyPreset, get npStyle() { return npStyle; }, renderHome, homeData, trackListen, updateKeepOn, writeAutoBackup, scheduleAutoBackup, get lookCfg() { return lookCfg; }, openLook, askName, mixer, openMixer, get pbCfg() { return pbCfg; }, applyButtons, songButtons, pHandle, shareSong, songLink, notifySong, goShortcut, setLang, get books() { return books; }, applyBackground, get bgCfg() { return bgCfg; }, syncMedia, setPip, get pipActive() { return pipActive; }, get playlists() { return playlists; }, get games() { return games; }, openNowPlaying, quality, xfade, get crossing() { return crossing; }, eqState: () => eqState, get downloads() { return downloads; }, player, get queue() { return queue; }, get qi() { return qi; }, next, setSleep, sleep, get battle() { return battle; }, get lyricLines() { return lyricLines; }, scorer, engine, playQueue, show };
+window.__cm = { applyUi, renderTops, renderFollows, get follows() { return follows; }, openWrap, get stats() { return statsSt; }, set stats(v) { statsSt = v; }, fuseNow, renderFuse, giveGift, openSongQr, openBlend, setVol, get volLevel() { return volLevel; }, songFromLink, renderIrr, renderGenres, get giftCfg() { return giftCfg; }, renderStats, renderLibrary, renderForYou, get profile() { return profile; }, get homeFilter() { return homeFilter; }, get history() { return listenHist; }, get streak() { return streak; }, get chips() { return chipsSt; }, playNext, startRadio, openCode, applyCode, playPad, applyPreset, get npStyle() { return npStyle; }, renderHome, homeData, trackListen, updateKeepOn, writeAutoBackup, scheduleAutoBackup, get lookCfg() { return lookCfg; }, openLook, askName, mixer, openMixer, get pbCfg() { return pbCfg; }, applyButtons, songButtons, pHandle, shareSong, songLink, notifySong, goShortcut, setLang, get books() { return books; }, applyBackground, get bgCfg() { return bgCfg; }, syncMedia, setPip, get pipActive() { return pipActive; }, get playlists() { return playlists; }, get games() { return games; }, openNowPlaying, quality, xfade, get crossing() { return crossing; }, eqState: () => eqState, get downloads() { return downloads; }, player, get queue() { return queue; }, get qi() { return qi; }, next, prev, setSleep, sleep, get battle() { return battle; }, get lyricLines() { return lyricLines; }, scorer, engine, playQueue, show };
 
 $('#onlyDl').checked = ls.get('cm_onlydl', false);
 $('#onlyDl').onchange = e => { ls.set('cm_onlydl', e.target.checked); if ($('#q').value.trim()) $('#searchForm').requestSubmit(); };
