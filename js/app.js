@@ -1083,7 +1083,11 @@ async function openWebPip() {
 async function openPip() {
   if (!player.hasSource) return toast('Pon una canción primero');
   const bg = nativeBg();
-  if (bg) { try { await bg.ventanaFlotante(); } catch (e) { toast(e.message); } return; }
+  if (bg) {
+    try { const st = await bg.estadoPip?.(); if (st && st.disponible && !st.permitido) return openBgCheck(true); } catch {}
+    try { await bg.ventanaFlotante(); } catch (e) { if (/permiso/.test(e.message || '')) openBgCheck(true); else toast(e.message); }
+    return;
+  }
   openWebPip();
 }
 
@@ -2359,8 +2363,40 @@ $('#batteryBtn').onclick = async () => {
   try { await sp.pedirSinAhorroBateria(); } catch (e) { toast(e.message); }
   setTimeout(checkBattery, 4000);
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBattery(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkBattery(); paintBgCheck(); } });
 checkBattery();
+// ----- 3.1.1: comprobar lo que necesita el móvil para la ventana flotante y la pantalla bloqueada -----
+const spPlugin = () => isNative() && window.Capacitor.registerPlugin?.('SegundoPlano');
+async function bgStatus() {
+  const sp = spPlugin(); if (!sp) return null;
+  let pip = { disponible: false, permitido: false }, bat = { libre: true };
+  try { pip = await sp.estadoPip(); } catch {}
+  try { bat = await sp.estadoBateria(); } catch {}
+  return { pip, bat };
+}
+async function paintBgCheck() {
+  const st = await bgStatus(); if (!st) { $('#pipCard') && ($('#pipCard').hidden = true); return st; }
+  const pipOk = !st.pip.disponible || st.pip.permitido;
+  for (const el of document.querySelectorAll('.pip-state')) el.textContent = !st.pip.disponible ? 'Este móvil no tiene ventana flotante.' : st.pip.permitido ? 'Permitida: al salir de la app mientras suena, se queda en pequeño.' : 'Bloqueada en los ajustes del móvil: por eso no se queda en pequeño.';
+  for (const el of document.querySelectorAll('.bat-state')) el.textContent = st.bat.libre ? 'Sin límites: la música sigue con el móvil bloqueado.' : 'Limitada: el móvil puede cortar la música al bloquearlo.';
+  for (const b of document.querySelectorAll('.pip-fix')) b.hidden = pipOk;
+  for (const b of document.querySelectorAll('.bat-fix')) b.hidden = !!st.bat.libre;
+  $('#pipCard').hidden = false;
+  $('#bgCheckOk').hidden = !(pipOk && st.bat.libre);
+  return st;
+}
+async function openBgCheck(force) {
+  const st = await paintBgCheck(); if (!st) return;
+  if (force || !(st.pip.permitido || !st.pip.disponible) || !st.bat.libre) { if (!$('#bgCheckDlg').open) $('#bgCheckDlg').showModal(); }
+}
+for (const b of document.querySelectorAll('.pip-fix')) b.onclick = async () => { try { await spPlugin().abrirAjustePip(); toast('Activa "Permitir imagen en imagen" y vuelve a RITMO'); } catch (e) { toast(e.message); } };
+for (const b of document.querySelectorAll('.bat-fix')) b.onclick = async () => { try { await spPlugin().pedirSinAhorroBateria(); } catch (e) { toast(e.message); } setTimeout(paintBgCheck, 4000); };
+$('#bgCheckClose').onclick = () => $('#bgCheckDlg').close();
+$('#pipCheckBtn').onclick = () => openBgCheck(true);
+paintBgCheck();
+// La primera vez que suena algo, si el móvil tiene bloqueada la ventana flotante o limita la batería, se dice cómo arreglarlo
+audio.addEventListener('playing', () => { if (!ls.get('cm_bgcheck_told', false)) { ls.set('cm_bgcheck_told', true); setTimeout(() => openBgCheck(false), 1500); } }, { once: true });
+window.__cmBg = { bgStatus, openBgCheck, paintBgCheck };
 // La primera vez que suena algo en la app de Android, se recuerda una sola vez este ajuste
 audio.addEventListener('playing', async () => {
   if (ls.get('cm_battery_asked', false)) return;

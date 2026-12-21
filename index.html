@@ -340,6 +340,7 @@
     <div class="card"><div class="row between"><div><strong>Idioma</strong><p class="hint">Elige el idioma de la app.</p></div><select id="langSel" data-noi18n aria-label="Idioma"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option><option value="fr">Français</option></select></div></div>
     <div class="card nologin"><strong>Sin cuentas</strong><p class="hint">No hace falta registrarse ni iniciar sesión: todo funciona sin cuentas ni claves.</p></div>
     <div class="card"><div class="row between"><div><strong>Fondo de pantalla de la app</strong><p class="hint">Tu foto detrás de toda la app y en la barra de música de abajo.</p></div><button id="setImages" class="btn primary">Elegir fondo</button></div></div>
+    <div id="pipCard" class="card" hidden><div class="row between"><div><strong>Ventana flotante</strong><p class="hint pip-state"></p></div><button class="btn primary pip-fix" hidden>Activar</button></div><button id="pipCheckBtn" class="btn small">Revisar segundo plano y móvil bloqueado</button></div>
     <div id="batteryCard" class="card" hidden><div class="row between"><div><strong>Música con la pantalla apagada</strong><p id="batteryState" class="hint"></p></div><button id="batteryBtn" class="btn primary">Activar</button></div></div>
     <div class="card" id="btnStyleCard">
       <h3>Botones de reproducción</h3>
@@ -706,6 +707,15 @@
   <div class="sheet-head"><h3>Tu perfil</h3><form method="dialog"><button class="btn small" value="cancel">Listo</button></form></div>
   <div class="profile-row"><button id="profilePic" type="button" class="avatar big" aria-label="Cambiar tu foto"><img id="profileImg" alt="" hidden><span id="profileIni">C</span></button><div><input id="profileName" maxlength="20" placeholder="Tu nombre" aria-label="Tu nombre"><p class="hint">Sale en el saludo de Inicio y en el ranking. Se queda solo en tu móvil.</p></div></div>
   <div class="row"><button id="profilePhoto" type="button" class="btn primary">Cambiar la foto</button><button id="profileNoPhoto" type="button" class="btn">Quitar la foto</button></div>
+</dialog>
+<dialog id="bgCheckDlg" class="sheet bgcheck-dlg">
+  <h3>Música en pequeño y con el móvil bloqueado</h3>
+  <p class="hint">Para que RITMO se quede en una ventana pequeña al cambiar de app y siga sonando con el móvil bloqueado, el móvil tiene que dejarlo. Revisa estas dos cosas:</p>
+  <div class="card"><strong>1. Ventana flotante (imagen en imagen)</strong><p class="hint pip-state"></p><button class="btn primary pip-fix" hidden>Abrir el ajuste y activarla</button></div>
+  <div class="card"><strong>2. Batería</strong><p class="hint bat-state"></p><button class="btn primary bat-fix" hidden>Quitar el límite de batería</button></div>
+  <p id="bgCheckOk" class="hint ok-note" hidden>Todo listo. Pon una canción y pulsa Inicio o cambia de app: se quedará en pequeño.</p>
+  <p class="hint">Las canciones de YouTube solo siguen en la ventana pequeña: con el móvil bloqueado YouTube no deja oírlas, y RITMO cambia a la misma canción de una fuente libre si la encuentra.</p>
+  <button id="bgCheckClose" class="btn">Cerrar</button>
 </dialog>
 <dialog id="streakDlg" class="sheet streak-dlg">
   <div class="sheet-head"><h3>Tus rachas</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
