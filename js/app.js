@@ -1,18 +1,18 @@
 import { isMp3Blob, toMp3 } from './mp3.js';
-import { hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks } from './sources.js';
+import { hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks } from './sources.js';
 import { Games } from './games.js';
 import { Mixer } from './mixer.js';
-import { topTracks, popularArtists, featuredReleases, artistTop, artistReleases, findArtist, songRadio, liveStations, addHistory, monthStats, touchStreak, streakAlive, dayKey, award, levelOf, playerCode, readPlayerCode, rankTable, encodeLists, decodeLists, mergeLists, dzTrack, addStat, addListenTime, statsFromHistory, summary, periods, monthKey, irresistible, GIFT_EVERY, daysToGift, giftReached, giftFor, genres, genreTop, blendTastes, topAlbums, topPlaylists, playlistTracks, suggestFollows, topPodcasts, searchPodcasts, podcastEpisodes } from './home.js';
+import { topTracks, popularArtists, featuredReleases, artistTop, artistReleases, findArtist, songRadio, liveStations, addHistory, monthStats, touchStreak, streakAlive, dayKey, award, levelOf, playerCode, readPlayerCode, rankTable, encodeLists, decodeLists, mergeLists, dzTrack, addStat, addListenTime, statsFromHistory, summary, periods, monthKey, irresistible, GIFT_EVERY, daysToGift, giftReached, giftFor, genres, genreTop, blendTastes, topAlbums, topPlaylists, playlistTracks, suggestFollows, topPodcasts, searchPodcasts, podcastEpisodes, STREAK_PRIZE_EVERY, PRIZE_PREMIUM_DAYS, PRIZE_CHIPS, CHIPS_FOR_PREMIUM, CHIPS_PREMIUM_DAYS, PROMO_DAYS, streakPrizesDue, daysToPrize, addPremium, premiumOn, premiumDaysLeft, makePromoCode, readPromoCode } from './home.js';
 import { parseEpub, parseTxt, searchFreeBooks } from './books.js';
 import { parseCommand, askAI, splitSongs, wikiTopic, wikiAnswer, smallTalk } from './patryck.js';
 import { YTPlayer } from './ytplayer.js';
 import { playlistToCSV, playlistToTXT, playlistToM3U, parseM3U, buildBackup, mergeBackup, readID3 } from './library.js';
-import { Battle, challengeLink, decodeChallenge, encodeChallenge } from './battle.js';
+import { Battle, RelayBattle, challengeLink, decodeChallenge, encodeChallenge } from './battle.js';
 import { parseLRC, activeLineIndex, approxLRC, lineProgress } from './lrc.js';
-import { parseTextList, parseCSV, importYouTube, importSpotify, spotifyLogin, spotifyHandleRedirect, splitArtistTitle } from './importers.js';
+import { parseTextList, parseCSV, importYouTube, importSpotify, spotifyLogin, spotifyHandleRedirect, splitArtistTitle, importFromLink, detectMusicLink } from './importers.js';
 import { store, audioDB } from './db.js';
 import { LANGS, tr, setLang, getLang } from './i18n.js';
-import { AudioEngine, Scorer, EQ_PRESETS, EQ_BANDS } from './karaoke.js';
+import { AudioEngine, Scorer, EQ_PRESETS, EQ_BANDS, lineVerdict } from './karaoke.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -125,11 +125,64 @@ function show(view) {
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => show(b.dataset.view));
 
+// ---------- Derechos de autor ----------
+// Las canciones comerciales (YouTube, Deezer, Apple, Spotify) se pueden escuchar, pero no descargar:
+// RITMO solo informa del enlace y avisa de los problemas legales de bajarlas por otros medios.
+const isProtected = t => !!t && !t.missing && !t.local && !t.downloadable && !t.live && !String(t.id || '').startsWith('mix:');
+let crTrack = null;
+function openCopyright(t, kind = 'mp3') {
+  if (!t) return; crTrack = t;
+  $('#crSong').textContent = `${t.artist ? t.artist + ' - ' : ''}${t.title}`;
+  $('#crKind').textContent = kind === 'video' ? 'el vídeo' : 'el MP3';
+  const link = songLink(t) || '';
+  $('#crLink').value = link; $('#crOpen').hidden = !link; $('#crCopy').hidden = !link;
+  $('#crExt').hidden = !t.videoId;
+  $('#crDlg').showModal();
+}
+$('#crCopy').onclick = async () => { if (await copyText($('#crLink').value)) toast('Enlace copiado'); };
+$('#crOpen').onclick = () => window.open($('#crLink').value, '_blank');
+$('#crExt').onclick = () => { $('#crDlg').close(); openExternal(crTrack); };
+$('#crClose').onclick = () => $('#crDlg').close();
+let crToldFor = null;
+function copyrightNotice(t) {
+  if (!isProtected(t) || crToldFor === t.id) return;
+  crToldFor = t.id;
+  if (!ls.get('cm_crtold', false)) { ls.set('cm_crtold', true); toast('Esta canción tiene derechos de autor: puedes escucharla entera, pero no descargarla. Lo verás en la etiqueta "Derechos de autor".'); }
+}
+// Vídeos completos de fuentes libres: se guardan en MP4 en Descargadas y en la carpeta Películas del móvil
+async function saveVideo(t) {
+  if (!t?.videoUrl) return openCopyright(t, 'video');
+  if (t.videoSize > 400 * 1048576) return toast('Ese vídeo pesa demasiado para guardarlo en el móvil (más de 400 MB)');
+  try {
+    toast('Descargando el vídeo...');
+    let blob = await fetchBlob(t.videoUrl);
+    if (!/^video\//.test(blob.type)) blob = new Blob([blob], { type: /\.webm$/i.test(t.videoUrl) ? 'video/webm' : /\.ogv$/i.test(t.videoUrl) ? 'video/ogg' : 'video/mp4' });
+    const vid = 'vid:' + t.id;
+    await audioDB.put(vid, blob);
+    const ext = blob.type.split('/')[1].replace('ogg', 'ogv');
+    const entry = { ...t, id: vid, videoOf: t.id, video: true, savedAt: Date.now(), fileInfo: `${ext.toUpperCase()} · ${(blob.size / 1048576).toFixed(1)} MB`, local: true };
+    if (!downloads.some(d => d.id === vid)) { downloads.push(entry); ls.set('cm_downloads', downloads); }
+    const name = `${t.artist ? t.artist + ' - ' : ''}${t.title}.${ext}`.replace(/[\\/:*?"<>|]/g, '').slice(0, 120);
+    const saver = nativeSaver();
+    if (saver) { const datos = (await blobToDataURL(blob)).split(',')[1]; const r = await saver.guardarEnMusica({ nombre: name, datos, carpeta: 'musica', mime: blob.type }); toast('Vídeo guardado en ' + (r.ruta || 'Películas/CantaMusica').replace('Movies/', 'Películas/')); }
+    else await saveBlob(blob, name);
+    return true;
+  } catch (e) { toast('No se pudo descargar el vídeo'); return false; }
+}
+async function watchVideo(t) {
+  const blob = await audioDB.get(t.id); const src = blob ? URL.createObjectURL(blob) : t.videoUrl;
+  if (!src) return toast('No encuentro el vídeo');
+  if (!player.paused) player.pause();
+  const v = $('#videoEl'); v.src = src; $('#videoTitle').textContent = t.title; $('#videoDlg').showModal(); v.play().catch(() => {});
+}
+$('#videoDlg').addEventListener('close', () => { const v = $('#videoEl'); v.pause(); if (v.src.startsWith('blob:')) URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); });
+window.__cmCr = { isProtected, openCopyright, saveVideo, watchVideo };
+
 // ---------- Listas de pistas ----------
 function trackRow(t, i, ctx) {
   const saved = downloads.some(d => d.id === t.id);
   const tags = t.missing ? '<span class="tag">sin fuente legal</span>'
-    : `<span class="tag ${t.full ? 'full' : ''}">${esc(t.source)}</span>${t.full && !t.local ? '<span class="tag full">completa</span>' : ''}${t.videoId && !saved ? '<span class="tag">solo escuchar</span>' : ''}${saved ? '<span class="tag full">en el móvil</span>' : ''}`;
+    : `<span class="tag ${t.full ? 'full' : ''}">${esc(t.source)}</span>${t.full && !t.local ? '<span class="tag full">completa</span>' : ''}${t.videoId && !saved ? '<span class="tag">solo escuchar</span>' : ''}${saved ? '<span class="tag full">en el móvil</span>' : ''}${t.video ? '<span class="tag video-tag">vídeo</span>' : ''}${isProtected(t) ? '<span class="tag cr-tag" title="Se puede escuchar, pero no descargar">Derechos de autor</span>' : t.license ? '<span class="tag full">libre</span>' : ''}`;
   const canSave = !t.missing && !saved && (t.downloadable || t.local);
   const editing = (editMode && ctx === 'pl') || ctx === 'queue';
   const fav = isFav(t);
@@ -153,11 +206,25 @@ function trackRow(t, i, ctx) {
       ${t.missing ? '' : `<button data-a="share" class="share-btn" aria-label="Compartir ${esc(t.title)}" title="Compartir">${SHARE_SVG}<span>Compartir</span></button><button data-a="qr" class="qr-btn" aria-label="QR de ${esc(t.title)}">QR</button>`}
       ${t.videoId && !saved ? `<button data-a="ext" class="ext-btn" aria-label="Descargar ${esc(t.title)} con otra app">Otra app</button>` : ''}
       ${canSave ? '<button data-a="save" class="dl-btn">Descargar MP3</button>' : ''}
+      ${t.videoUrl && !t.videoOf && !downloads.some(d => d.id === 'vid:' + t.id) ? '<button data-a="vdl" class="dl-btn">Descargar vídeo</button>' : ''}
+      ${t.videoOf ? '<button data-a="watch" class="dl-btn">Ver vídeo</button>' : ''}
+      ${isProtected(t) && ctx !== 'dl' ? '<button data-a="crdl" class="cr-btn">Descargar MP3</button><button data-a="crvid" class="cr-btn">Descargar vídeo</button>' : ''}
       ${ctx === 'dl' && t.fileExport !== false ? `<button data-a="export" class="dl-btn">${nativeSaver() ? 'Guardar MP3 en el móvil' : 'Guardar MP3'}</button>${nativeSaver() ? '<button data-a="exportsd">Tarjeta SD u otra carpeta</button>' : ''}` : ''}
       ${ctx === 'dl' ? '<button data-a="del" aria-label="Quitar">Quitar</button>' : ''}`}
     </div></li>`;
 }
 
+// Vídeos completos con licencia libre (Internet Archive)
+$('#resVideos').onclick = async () => {
+  const q = $('#q').value.trim(); if (!q) return toast('Escribe primero qué buscas');
+  const b = $('#resVideos'); b.disabled = true; toast('Buscando vídeos libres...');
+  try {
+    const v = await searchArchiveVideos(q);
+    if (!v.length) toast('No hay vídeos libres de eso. Los vídeos con derechos de autor no se pueden descargar.');
+    else { lastResults = [...v, ...lastResults.filter(t => !t.video)]; bindList($('#results'), lastResults, 'search'); toast(`${v.length} vídeos libres: se pueden ver y descargar`); }
+  } catch { toast('Internet Archive no responde ahora'); }
+  b.disabled = false;
+};
 function bindList(ul, list, ctx) {
   ul.innerHTML = list.map((t, i) => trackRow(t, i, ctx)).join('') || '<p class="hint">No hay canciones.</p>';
   if (ul.id === 'results') $('#resTools').hidden = !list.some(t => !t.missing);
@@ -171,6 +238,10 @@ function bindList(ul, list, ctx) {
     if (a === 'next') playNext(t);
     if (a === 'radio') startRadio(t);
     if (a === 'ext') openExternal(t);
+    if (a === 'crdl') openCopyright(t, 'mp3');
+    if (a === 'crvid') openCopyright(t, 'video');
+    if (a === 'vdl') { btn.disabled = true; await saveVideo(t); rerender(); }
+    if (a === 'watch') watchVideo(t);
     if (a === 'share') shareSong(t, ctx === 'dl');
     if (a === 'qr') openSongQr(t);
     if (a === 'sing') { if (t.missing) { setCurrentInfo(t); show('karaoke'); } else openKaraChooser(t, () => playQueue(list, i)); }
@@ -477,6 +548,45 @@ $('#impFile').onchange = async e => {
   const items = ext === 'csv' ? parseCSV(txt) : (ext === 'm3u' || ext === 'm3u8') ? parseM3U(txt) : parseTextList(txt);
   runImport($('#impName').value.trim() || f.name.replace(/\.\w+$/, ''), items);
 };
+// ----- 3.1: pegar el enlace de una playlist de cualquier app (Spotify, YouTube, Deezer, Apple Music...) -----
+const linkIO = {
+  async text(url) {
+    const http = isNative() && window.Capacitor.Plugins?.CapacitorHttp;
+    if (http) {
+      const r = await http.get({ url, responseType: 'text', connectTimeout: 12000, readTimeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 'Accept-Language': 'es-ES,es;q=0.9' } });
+      if (r.status >= 400) throw new Error('HTTP ' + r.status);
+      return typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
+    }
+    try { const r = await fetch(url); if (!r.ok) throw new Error(); return await r.text(); }
+    catch { throw Object.assign(new Error('En la versión web el navegador no deja leer esa página. Abre el enlace en la app de Android o usa el CSV.'), { cors: true }); }
+  },
+  async json(url) { const t = await linkIO.text(url); return JSON.parse(t); },
+  get jsonp() { return isNative() ? null : url => jsonpGet(url); },
+  async resolve(url) {
+    const http = isNative() && window.Capacitor.Plugins?.CapacitorHttp;
+    if (!http) return null;
+    const r = await http.get({ url, responseType: 'text', connectTimeout: 10000, readTimeout: 10000 });
+    return r.url || (String(r.data).match(/https:\/\/(open\.spotify\.com|www\.deezer\.com)[^"'\s<]+/) || [])[0] || null;
+  },
+  ytPlaylist: id => ytPlaylistFree(id),
+};
+async function importLink(raw) {
+  const url = String(raw || '').match(/https?:\/\/\S+|spotify:\S+/)?.[0] || String(raw || '').trim();
+  if (!url) return toast('Pega el enlace de la playlist');
+  const d = detectMusicLink(url);
+  $('#linkMsg').textContent = d ? `Leyendo la lista de ${d.service}...` : '';
+  $('#linkBtn').disabled = true;
+  try {
+    const r = await importFromLink(url, linkIO);
+    $('#linkMsg').textContent = `${r.service}: "${r.name}", ${r.items.length} canciones. Buscándolas en fuentes legales...`;
+    await runImport($('#linkName').value.trim() || r.name, r.items);
+    $('#linkUrl').value = ''; $('#linkName').value = '';
+  } catch (err) { $('#linkMsg').textContent = err.message; toast(err.message); }
+  finally { $('#linkBtn').disabled = false; }
+}
+$('#linkBtn').onclick = () => importLink($('#linkUrl').value);
+$('#linkPaste').onclick = async () => { try { const t = await navigator.clipboard.readText(); if (t) { $('#linkUrl').value = t.trim(); importLink(t); } else toast('No hay nada copiado'); } catch { toast('Mantén pulsado el cuadro y elige Pegar'); $('#linkUrl').focus(); } };
+window.__cmLink = { importLink, linkIO };
 $('#ytBtn').onclick = async () => {
   try { runImport('YouTube', await importYouTube($('#ytUrl').value, ls.get('cm_settings', {}).yt)); }
   catch (err) { toast(err.message); }
@@ -711,6 +821,7 @@ async function sourceFor(t) {
 }
 function setCurrentInfo(t) {
   current = t;
+  try { copyrightNotice(t); } catch {}
   $('#npTitle').textContent = t.title; $('#npArtist').textContent = t.artist;
   $('#npArt').src = artOf(t); $('#kArt').src = artOf(t);
   $('#kSong').textContent = t.title; $('#kArtist').textContent = t.artist;
@@ -825,6 +936,14 @@ $('#nextBtn').onclick = () => next(); $('#prevBtn').onclick = prev;
 audio.onplay = handlers.onPlay; audio.onpause = handlers.onPause; audio.onended = handlers.onEnded;
 audio.addEventListener('play', () => syncMedia()); audio.addEventListener('pause', () => syncMedia());
 audio.addEventListener('seeked', () => syncMedia()); audio.addEventListener('loadedmetadata', () => syncMedia());
+// La barra de tiempo solo deja de moverse mientras tienes el dedo encima. Antes se quedaba quieta
+// para siempre después de tocarla, porque seguía con el foco.
+const seekDrag = { mini: false, np: false };
+for (const [id, k] of [['#seek', 'mini'], ['#npSeek', 'np']]) {
+  const el = $(id);
+  el.addEventListener('pointerdown', () => { seekDrag[k] = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'change', 'touchend', 'blur']) el.addEventListener(ev, () => { seekDrag[k] = false; if (ev !== 'blur') setTimeout(() => el.blur(), 0); });
+}
 $('#seek').oninput = e => { if (player.duration) player.currentTime = (e.target.value / 100) * player.duration; };
 // ---------- Segundo plano, pantalla de bloqueo y ventana flotante ----------
 const pipAuto = () => ls.get('cm_pipauto', true);
@@ -1264,14 +1383,16 @@ function renderNpDownload(t) {
   const ext = t && t.videoId && !can && !saved;
   btn.hidden = !ext && (!can || (saved && (t.fileExport === false || t.local))); btn.disabled = false;
   btn.classList.toggle('ext-btn', !!ext);
-  $('#npDlText').textContent = ext ? 'Descargar con otra app' : saved ? (nativeSaver() ? 'Guardar MP3 en el móvil' : 'Guardar MP3') : 'Descargar MP3';
+  btn.hidden = btn.hidden && !isProtected(t);
+  $('#npDlText').textContent = isProtected(t) && !saved ? 'Descargar MP3' : ext ? 'Descargar con otra app' : saved ? (nativeSaver() ? 'Guardar MP3 en el móvil' : 'Guardar MP3') : 'Descargar MP3';
   note.textContent = !t ? '' : can ? (saved ? 'Ya está en Descargadas para oírla sin conexión.' : '')
+    : isProtected(t) ? 'Con derechos de autor: se escucha entera, pero no se puede descargar. Toca para ver el enlace.'
     : t.videoId ? 'Envía el enlace de YouTube a una app o programa que tengas instalado.'
     : 'Esta canción no se puede descargar.';
 }
 $('#npDl').onclick = async () => {
   const t = current; if (!t) return;
-  if (t.videoId && !(t.downloadable || t.local) && !downloads.some(d => d.id === t.id)) return openExternal(t);
+  if (isProtected(t) && !downloads.some(d => d.id === t.id)) return openCopyright(t, 'mp3');
   $('#npDl').disabled = true;
   if (downloads.some(d => d.id === t.id)) await exportFile(t);
   else { await saveOffline(t); if (lastResults.length) bindList($('#results'), lastResults, 'search'); }
@@ -1281,6 +1402,14 @@ $('#npKaraoke').onclick = () => { closeNowPlaying(); if (current) openKaraChoose
 $('#npSleep').onclick = () => $('#sleepDlg').showModal();
 $('#npDevices').onclick = () => $('#devicesBtn').click();
 $('#npPip').onclick = () => openPip();
+$('#miniPip').onclick = () => { if (!current) return toast('Pon una canción y luego toca Flotante'); openPip(); };
+// Con la app escondida o el móvil bloqueado el navegador para las animaciones; este reloj sigue
+// encargándose del fundido entre canciones y de los botones de la notificación
+setInterval(() => {
+  if (!document.hidden || !current) return;
+  try { if (shouldCrossfade()) startCrossfade(); } catch {}
+  if (Date.now() - lastSync > 15000 && !player.paused) syncMedia();
+}, 1000);
 $('#npMore').onclick = () => { if (current) openIn(current); };
 $('#npQueue').onclick = () => openQueue();
 $('#npSeek').oninput = e => { if (player.duration) player.currentTime = (e.target.value / 100) * player.duration; };
@@ -1291,7 +1420,7 @@ $('#nowPlaying').addEventListener('touchend', e => { if (npY !== null && e.chang
 function tickNowPlaying() {
   if ($('#nowPlaying').hidden) return;
   const d = player.duration || 0, c = player.currentTime || 0;
-  if (document.activeElement !== $('#npSeek')) $('#npSeek').value = d ? (c / d) * 100 : 0;
+  if (!seekDrag.np) $('#npSeek').value = d ? (c / d) * 100 : 0;
   $('#npCur').textContent = fmt(c); $('#npDur').textContent = '−' + fmt(d ? d - c : 0);
   $('#npTotal').textContent = d ? `Dura ${fmt(d)}` : '';
   $('#npSeek').style.setProperty('--pct', (d ? (c / d) * 100 : 0) + '%');
@@ -1625,6 +1754,8 @@ const THEMES = {
   bosque: { name: 'Bosque', bg: '#08130d', g1: '#163d24', g2: '#2b3a12', panel: '#112218', panel2: '#183022', line: '#24432f', c1: '#132a1cee', c2: '#0d1f1490' },
   atardecer: { name: 'Atardecer', bg: '#170b0e', g1: '#4a1d2a', g2: '#4a2e12', panel: '#24131a', panel2: '#331b24', line: '#4a2a35', c1: '#2a141cee', c2: '#1e0f1490' },
   vino: { name: 'Vino', bg: '#14060c', g1: '#4b0f2b', g2: '#2e0b3d', panel: '#22101a', panel2: '#311725', line: '#4a2238', c1: '#29111eee', c2: '#1c0b1590' },
+  oro: { name: 'Oro premium', premium: true, bg: '#0d0a04', g1: '#5c4410', g2: '#2b1f06', panel: '#1a1408', panel2: '#251c0b', line: '#4a3a14', c1: '#1d1609ee', c2: '#14100690', acc: '#f5c542', acc2: '#c8901a' },
+  aurora: { name: 'Aurora premium', premium: true, bg: '#051018', g1: '#0f5a5a', g2: '#4a1a7a', panel: '#0d1c26', panel2: '#132a36', line: '#1f4450', c1: '#0e2230ee', c2: '#0a182290', acc: '#3cf0c8', acc2: '#8a4dff' },
   grafito: { name: 'Grafito', bg: '#0d0d0f', g1: '#26262b', g2: '#1b1d22', panel: '#18181c', panel2: '#232328', line: '#33333a', c1: '#1c1c21ee', c2: '#14141890' },
 };
 const LOOK_BGS = ['#0e0c17', '#000000', '#10233a', '#0f2a1d', '#3a0f1f', '#2d1a4a', '#3d2a0a', '#1d1d1d',
@@ -1651,13 +1782,13 @@ function applyLook() {
 }
 function saveLook() { ls.set('cm_look', lookCfg); applyLook(); }
 function renderLook() {
-  $('#lookThemes').innerHTML = Object.entries(THEMES).map(([k, t]) => `<button type="button" data-theme="${k}"><i style="background:radial-gradient(60px 40px at 20% 0,${t.g1},transparent),radial-gradient(60px 40px at 100% 30%,${t.g2},transparent),${t.bg}"></i><span>${esc(tr(t.name))}</span></button>`).join('');
+  $('#lookThemes').innerHTML = Object.entries(THEMES).map(([k, t]) => `<button type="button" data-theme="${k}"><i style="background:radial-gradient(60px 40px at 20% 0,${t.g1},transparent),radial-gradient(60px 40px at 100% 30%,${t.g2},transparent),${t.bg}"></i><span>${esc(tr(t.name))}</span>${t.premium ? '<em class="prem-badge">PRO</em>' : ''}</button>`).join('');
   $('#lookBgs').innerHTML = `<button type="button" class="def" data-bg="" aria-label="${esc(tr('Fondo del tema'))}">${esc(tr('Tema'))}</button>` + LOOK_BGS.map(b => `<button type="button" data-bg="${esc(b)}" style="background:${esc(b)}" aria-label="${esc(tr('Fondo de la app'))}"></button>`).join('');
   $('#lookText').innerHTML = `<button type="button" class="sw def" data-c="" aria-label="${esc(tr('Color de siempre'))}">A</button>` + TEXT_COLORS.map(c => `<button type="button" class="sw" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('') + '<label class="sw pick" aria-label="Otro color"><input type="color" value="#ffffff"></label>';
   applyLook();
 }
 function openLook() { renderLook(); renderPresets(); $('#lookDlg').showModal(); }
-$('#lookThemes').onclick = e => { const b = e.target.closest('[data-theme]'); if (!b) return; lookCfg.theme = b.dataset.theme; saveLook(); };
+$('#lookThemes').onclick = e => { const b = e.target.closest('[data-theme]'); if (!b) return; if (THEMES[b.dataset.theme]?.premium && !isPremium()) { toast('Ese tema es premium. Consíguelo gratis con tu racha o tus fichas'); return openPremium(); } lookCfg.theme = b.dataset.theme; saveLook(); };
 $('#lookBgs').onclick = e => { const b = e.target.closest('[data-bg]'); if (!b) return; lookCfg.bg = b.dataset.bg; saveLook(); if (bgUrl && lookCfg.bg) toast('Tienes una foto de fondo: quítala en "Poner una foto de fondo" para ver este color'); };
 $('#lookText').addEventListener('click', e => { const b = e.target.closest('.sw[data-c]'); if (!b) return; lookCfg.text = b.dataset.c; saveLook(); });
 $('#lookText').addEventListener('input', e => {
@@ -1675,7 +1806,7 @@ applyLook();
 
 // ---------- Copia automática de las listas (sobrevive a desinstalar la app) ----------
 const BK_FILE = 'copia-cantamusica.json';
-const BK_PREFS = ['cm_ui', 'cm_follow', 'cm_stats', 'cm_gifts', 'cm_vol', 'cm_covermove', 'cm_profile', 'cm_look', 'cm_buttons', 'cm_thumb', 'cm_lang', 'cm_bg', 'cm_quality', 'cm_eq', 'cm_xfade', 'cm_songnotify', 'cm_pipauto', 'cm_fullonly', 'cm_savewhere', 'cm_best', 'cm_icon', 'cm_history', 'cm_streak', 'cm_chips', 'cm_rank', 'cm_npstyle', 'cm_coveranim', 'cm_startview', 'cm_keepon', 'cm_locklyr', 'cm_preset'];
+const BK_PREFS = ['cm_premium', 'cm_mylyrics', 'cm_ui', 'cm_follow', 'cm_stats', 'cm_gifts', 'cm_vol', 'cm_covermove', 'cm_profile', 'cm_look', 'cm_buttons', 'cm_thumb', 'cm_lang', 'cm_bg', 'cm_quality', 'cm_eq', 'cm_xfade', 'cm_songnotify', 'cm_pipauto', 'cm_fullonly', 'cm_savewhere', 'cm_best', 'cm_icon', 'cm_history', 'cm_streak', 'cm_chips', 'cm_rank', 'cm_npstyle', 'cm_coveranim', 'cm_startview', 'cm_keepon', 'cm_locklyr', 'cm_preset'];
 const autoBkOn = () => ls.get('cm_autobk', true);
 let bkTimer = null;
 function autoBackupData() {
@@ -1788,6 +1919,7 @@ let rankCfg = ls.get('cm_rank', { name: '', friends: [] });
 const homeData = { top: null, artists: null, releases: null, feedArtists: null, at: 0 };
 let lastListened = '';
 function giveChips(n, reason) {
+  if (n > 0 && isPremium()) n *= 2;   // con premium las fichas valen el doble
   chipsSt = award(chipsSt, n, reason); ls.set('cm_chips', chipsSt);
   if ($('#view-home').classList.contains('active')) renderStats();
 }
@@ -1906,7 +2038,8 @@ $('#tileMonth').onclick = () => $('#monthSec').scrollIntoView({ behavior: 'smoot
 $('#tileRadio').onclick = () => current && !current.live ? startRadio(current) : toast('Pon una canción y te hago una radio con canciones parecidas');
 $('#tileDj').onclick = () => show('dj');
 $('#tileRank').onclick = openRank; $('#chipsCard').onclick = openRank;
-$('#streakCard').onclick = () => toast(streak?.best ? `${tr('Racha')}: ${streakAlive(streak, dayKey())} · ${tr('Récord')}: ${streak.best} · ${tr('Días con música')}: ${streak.total}` : 'Escucha hoy para empezar');
+$('#streakCard').onclick = () => openStreaks();
+const oldStreakToast = () => toast(streak?.best ? `${tr('Racha')}: ${streakAlive(streak, dayKey())} · ${tr('Récord')}: ${streak.best} · ${tr('Días con música')}: ${streak.total}` : 'Escucha hoy para empezar');
 $('#tileCode').onclick = openCode; $('#bkCode').onclick = openCode;
 
 // ---------- Reproducir a continuación y radio de una canción ----------
@@ -2432,8 +2565,10 @@ async function loadLyrics() {
   paintKaraCover();
   box.innerHTML = '<p class="hint">Buscando la letra...</p>';
   try {
-    const l = await fetchLyrics(current);
+    const mine = ls.get('cm_mylyrics', {})[current.id];
+    const l = mine ? (/\[\d+:\d+/.test(mine) ? { syncedLyrics: mine, from: 'tu letra' } : { plainLyrics: mine, from: 'tu letra' }) : await fetchLyrics(current);
     if (lyricsFor !== current.id) return;
+    $('#kLyrFrom').textContent = l?.from ? `Letra: ${l.from}` : '';
     if (l?.syncedLyrics) lyricLines = parseLRC(l.syncedLyrics);
     else if (l?.plainLyrics) {
       // Sin tiempos: se reparte por la canción y se puede ajustar con "Sincronizar"
@@ -2442,10 +2577,19 @@ async function loadLyrics() {
       if (!lyricLines.length) { box.innerHTML = '<p class="hint">Letra sin tiempos</p>' + l.plainLyrics.split('\n').map(x => `<p>${esc(x)}</p>`).join(''); paintSyncInfo(); return; }
     }
     if (lyricLines.length) box.innerHTML = '<p class="k-count" id="kCount" hidden><i></i><i></i><i></i></p>' + lyricLines.map((x, i) => `<p data-i="${i}">${esc(x.text) || '&#9834;'}</p>`).join('');
-    else box.innerHTML = '<p class="hint">No encontré la letra de esta canción.</p>';
+    else box.innerHTML = '<p class="hint">No encontré la letra en LRCLIB ni en lyrics.ovh. Toca "Buscar letra en Google" o "Pegar la letra" para ponerla tú.</p>';
   } catch { box.innerHTML = '<p class="hint">No se pudo cargar la letra. Revisa la conexión.</p>'; }
   paintSyncInfo();
 }
+// Buscar la letra fuera y pegarla: se guarda solo para esta canción
+$('#kLyrWeb').onclick = () => { if (!current) return; const q = encodeURIComponent(`${current.artist} ${lyricsTitle(current.title)} letra`); window.open(`https://www.google.com/search?q=${q}`, '_blank'); };
+$('#kLyrPaste').onclick = () => { if (!current) return toast('Pon una canción primero'); $('#lyrPasteTxt').value = ls.get('cm_mylyrics', {})[current.id] || ''; $('#lyrPasteDlg').showModal(); };
+$('#lyrPasteForm').onsubmit = e => {
+  e.preventDefault(); const all = ls.get('cm_mylyrics', {}); const t = $('#lyrPasteTxt').value.trim();
+  if (t) all[current.id] = t.slice(0, 20000); else delete all[current.id];
+  ls.set('cm_mylyrics', all); $('#lyrPasteDlg').close(); lyricsFor = null; loadLyrics(); toast(t ? 'Letra guardada para esta canción' : 'Letra quitada');
+};
+$('#lyrPasteCancel').onclick = () => $('#lyrPasteDlg').close();
 // ----- Letra al compás: ajuste por canción (se guarda) y modo "Sincronizar" tocando la línea que se canta -----
 let lyrOffs = null;
 const lyrOff = () => { lyrOffs ||= ls.get('cm_lyroff', {}); return (current && lyrOffs[current.id]) || 0; };
@@ -2484,7 +2628,7 @@ function tick() {
   if (Date.now() - lastSync > 15000 && current && !player.paused) syncMedia();
   tickNowPlaying();
   tickExtras();
-  if (player.duration && document.activeElement !== $('#seek')) $('#seek').value = (player.currentTime / player.duration) * 100;
+  if (player.duration && !seekDrag.mini) $('#seek').value = (player.currentTime / player.duration) * 100;
   { const d = player.duration || 0, c = player.currentTime || 0; $('#miniCur').textContent = fmt(c); $('#miniLeft').textContent = '−' + fmt(d ? d - c : 0); $('#seek').style.setProperty('--pct', (d ? (c / d) * 100 : 0) + '%'); }
   const lvl = engine.level();
   $('#vu').value = lvl;
@@ -2492,9 +2636,14 @@ function tick() {
     const lt = lyrNow();
     const i = activeLineIndex(lyricLines, lt);
     const lyricActive = i >= 0 && !!lyricLines[i].text && !player.paused;
-    if (engine.micOn) { scorer.sample(lvl, lyricActive); $('#kScore').textContent = scorer.value + ' %'; }
+    if (engine.micOn) {
+      const v = scorer.sample(lvl, lyricActive); $('#kScore').textContent = scorer.value + ' %';
+      if (lyricActive && i === lineAcc.i) { lineAcc.n++; if (v) lineAcc.v++; }
+    }
     const ps = $('#lyrics').querySelectorAll('p[data-i]');
     if (i !== lastActive) {
+      judgeLine(ps);
+      lineAcc = { i, n: 0, v: 0, t0: lt };
       lastActive = i;
       ps.forEach((p, j) => { p.classList.toggle('on', j === i); p.classList.toggle('past', j < i); p.classList.toggle('next', j === i + 1); });
       const on = ps[i] || ps[0];
@@ -2510,25 +2659,62 @@ function tick() {
 }
 requestAnimationFrame(tick);
 
-$('#micBtn').onclick = async () => {
-  const btn = $('#micBtn');
-  if (engine.micOn) {
-    await finishRecording();
-    engine.stopMic(); btn.setAttribute('aria-pressed', 'false'); $('#recBtn').disabled = true; toast('Micrófono apagado');
-    return;
-  }
+// Enciende el micro del karaoke. Antes suelta el micro que usa la escucha de "Patrick",
+// porque en Android solo una cosa puede usar el micrófono a la vez y el karaoke se quedaba sin voz.
+async function startKaraMic() {
+  if (engine.micOn) return true;
+  try { if (wake.on && !wake.paused) { wakePause(true); await new Promise(r => setTimeout(r, 400)); } } catch {}
   try {
     await engine.startMic();
-    engine.attachSong();
-    engine.setMonitor(+$('#monitor').value);
-    btn.setAttribute('aria-pressed', 'true'); $('#recBtn').disabled = false;
-    scorer.reset();
+  } catch (err) {
+    wakeResume();
+    const m = err?.name === 'NotAllowedError' || err?.name === 'SecurityError'
+      ? 'Sin permiso del micrófono. Dáselo en Ajustes del móvil > Apps > RITMO > Permisos > Micrófono.'
+      : err?.name === 'NotReadableError' ? 'Otra app está usando el micrófono. Ciérrala y vuelve a intentarlo.'
+      : 'No encuentro ningún micrófono en este aparato.';
+    toast(m); $('#kMicState').textContent = m; return false;
+  }
+  engine.attachSong();
+  engine.setMonitor(+$('#monitor').value);
+  $('#micBtn').setAttribute('aria-pressed', 'true'); $('#recBtn').disabled = false;
+  $('#kMicState').textContent = 'Micrófono encendido: canta y verás moverse la barra.';
+  scorer.reset();
+  // Comprobación a los 3 segundos: si no llega nada de sonido, se avisa
+  clearTimeout(micCheck);
+  micCheck = setTimeout(() => {
+    if (!engine.micOn) return;
+    if (engine.micSilent || scorer.peak < 0.004) { const m = 'No me llega tu voz. Acerca el móvil, quita el silencio del micro o cierra otras apps que lo usen.'; toast(m); $('#kMicState').textContent = m; }
+  }, 3000);
+  return true;
+}
+let micCheck = 0;
+function wakeResume() { try { if (wake.on && wake.paused && !engine.micOn) wakePause(false); } catch {} }
+function stopKaraMic() { engine.stopMic(); $('#micBtn').setAttribute('aria-pressed', 'false'); $('#recBtn').disabled = true; $('#kMicState').textContent = ''; setTimeout(wakeResume, 300); }
+$('#micBtn').onclick = async () => {
+  if (engine.micOn) { await finishRecording(); stopKaraMic(); toast('Micrófono apagado'); return; }
+  if (await startKaraMic()) {
     toast('Micrófono activo. Usa auriculares para oírte sin acoples.');
     if (current && player.paused) player.play().catch?.(() => {});
-  } catch (err) {
-    toast(err.name === 'NotAllowedError' ? 'Necesito permiso para usar el micrófono' : 'No hay micrófono disponible');
   }
 };
+// Juzga la línea que acaba de terminar: si no has cantado, sale una X roja
+let lineAcc = { i: -1, n: 0, v: 0, t0: 0 };
+function judgeLine(ps) {
+  const a = lineAcc; if (!engine.micOn || a.i < 0 || !lyricLines[a.i]?.text || player.paused) return;
+  const secs = (lyricLines[a.i + 1]?.time ?? a.t0 + 3) - lyricLines[a.i].time;
+  const r = lineVerdict(a.n, a.v, secs); if (!r) return;
+  ps[a.i]?.classList.add(r === 'ok' ? 'hit' : 'fail');
+  if (battle?.mode === 'relevo') { if (r === 'ok') { battle.hit(); paintRelay(); } else relayFail(); }
+  else if (r === 'fail') showFailX(battle ? `${battle.current?.name || ''}: línea fallada` : 'Línea fallada');
+}
+function showFailX(text) {
+  const x = $('#kFail'); $('#kFailTxt').textContent = text || ''; x.hidden = false;
+  x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop');
+  clearTimeout(showFailX.t); showFailX.t = setTimeout(() => { x.hidden = true; }, battle?.mode === 'relevo' ? 60000 : 1300);
+  navigator.vibrate?.(180);
+}
+window.__cmSeek = seekDrag;
+window.__cmKara = { judgeLine, showFailX, startKaraMic, get lineAcc() { return lineAcc; }, set lineAcc(v) { lineAcc = v; } };
 $('#monitor').oninput = e => engine.setMonitor(+e.target.value);
 $('#vocalCut').onchange = e => {
   engine.ensureCtx(); engine.attachSong();
@@ -2557,10 +2743,7 @@ async function finishRecording() {
 let battle = null;
 async function ensureMic() {
   if (engine.micOn) return true;
-  try {
-    await engine.startMic(); engine.attachSong(); engine.setMonitor(+$('#monitor').value);
-    $('#micBtn').setAttribute('aria-pressed', 'true'); $('#recBtn').disabled = false; return true;
-  } catch { toast('Necesito el micrófono para el combate'); return false; }
+  return startKaraMic();
 }
 function openBattleDlg() {
   if (!current || current.missing) return toast('Elige primero una canción que suene');
@@ -2577,7 +2760,8 @@ $('#bStart').onclick = async e => {
   e.preventDefault();
   const names = [...$('#bPlayers').querySelectorAll('input')].map((x, i) => x.value.trim() || `Jugador ${i + 1}`);
   $('#battleDlg').close();
-  startBattle(new Battle(current, names, pendingChallenge?.results || []));
+  const relay = $('#bModeRelay').checked;
+  startBattle(relay ? new RelayBattle(current, names, +$('#bLives').value || 3) : new Battle(current, names, pendingChallenge?.results || []));
   pendingChallenge = null;
 };
 async function startBattle(b) {
@@ -2585,8 +2769,33 @@ async function startBattle(b) {
   if (!(await ensureMic())) { battle = null; return; }
   startTurn();
 }
+// ----- Relevo: cada uno canta hasta que falla -----
+function paintRelay() {
+  if (battle?.mode !== 'relevo') return;
+  const c = battle.current;
+  $('#bTurn').textContent = `Canta ${c.name} · ${c.score} líneas · fallos ${c.fails} de ${battle.lives}`;
+  $('#bRelay').innerHTML = battle.players.map(p => `<span class="relay-p${p === c ? ' on' : ''}${p.fails >= battle.lives ? ' out' : ''}">${esc(p.name)} <b>${p.score}</b>${'<i class="x">X</i>'.repeat(p.fails)}</span>`).join('');
+}
+function relayFail() {
+  const who = battle.current.name;
+  const next = battle.fail();
+  player.pause();
+  if (!next) { showFailX(`${who} ha fallado`); return showResults(); }
+  showFailX(`¡${who} ha fallado! Le toca a ${next.name}`);
+  $('#bEnd').hidden = true; $('#bNext').hidden = false; $('#bNext').textContent = `Sigue ${next.name}`;
+  relayResumeAt = player.currentTime || 0;
+  paintRelay();
+}
+let relayResumeAt = 0;
 function startTurn() {
   $('#battleBar').hidden = false;
+  if (battle.mode === 'relevo') {
+    $('#bRelay').hidden = false; $('#bEnd').hidden = false; $('#bEnd').textContent = 'Terminar'; $('#kFail').hidden = true;
+    paintRelay(); lastActive = -1; lineAcc = { i: -1, n: 0, v: 0, t0: 0 };
+    if (!relayResumeAt) { scorer.reset(); player.currentTime = 0; }
+    player.play(); return;
+  }
+  $('#bRelay').hidden = true; $('#bEnd').textContent = 'Terminar turno';
   const rivals = battle.previous.length ? ` · a batir: ${Math.max(...battle.previous.map(r => r.score))} %` : '';
   $('#bTurn').textContent = `Turno de ${battle.current.name} (${battle.turn + 1} de ${battle.players.length})${rivals}`;
   scorer.reset(); $('#kScore').textContent = '0 %';
@@ -2594,18 +2803,20 @@ function startTurn() {
 }
 function endTurn() {
   if (!battle) return;
+  if (battle.mode === 'relevo') { battle.end(); player.pause(); relayResumeAt = 0; return showResults(); }
   battle.record(scorer.value);
   player.pause();
   if (!battle.finished) { toast(`Puntuación: ${battle.players[battle.turn - 1].score} %. Pasa el móvil a ${battle.current.name}`); $('#bTurn').textContent = `Preparado: ${battle.current.name}`; $('#bNext').hidden = false; return; }
   showResults();
 }
 $('#bEnd').onclick = endTurn;
-$('#bNext').onclick = () => { $('#bNext').hidden = true; startTurn(); };
+$('#bNext').onclick = () => { $('#bNext').hidden = true; $('#kFail').hidden = true; startTurn(); };
 $('#bQuit').onclick = () => { battle = null; $('#battleBar').hidden = true; $('#battleResult').hidden = true; player.pause(); };
 function showResults() {
   $('#battleBar').hidden = true;
-  const r = battle.all;
-  $('#bRanking').innerHTML = r.map((p, i) => `<li class="${i === 0 ? 'win' : ''}"><span>${i + 1}. ${esc(p.name)}</span><strong>${p.score} %</strong></li>`).join('');
+  const r = battle.all; const relay = battle.mode === 'relevo'; relayResumeAt = 0;
+  $('#bRanking').innerHTML = r.map((p, i) => `<li class="${i === 0 ? 'win' : ''}"><span>${i + 1}. ${esc(p.name)}</span><strong>${relay ? `${p.score} líneas · ${p.fails} X` : p.score + ' %'}</strong></li>`).join('');
+  $('#bShare').hidden = relay;
   $('#bWinner').textContent = r.length > 1 && r[0].score === r[1].score ? 'Empate' : `Gana ${r[0].name}`;
   $('#battleResult').hidden = false;
 }
@@ -2657,11 +2868,13 @@ function askName(title, def = '') {
     const dlg = $('#nameDlg'), inp = $('#nameInput');
     $('#nameTitle').textContent = tr(title); inp.value = def; inp.placeholder = tr(title);
     let done = false;
-    const finish = v => { if (done) return; done = true; dlg.removeEventListener('close', onClose); res(v); };
+    const finish = v => { if (done) return; done = true; dlg.removeEventListener('close', onClose); try { wakeResume(); } catch {} res(v); };
     const onClose = () => finish(dlg.returnValue === 'ok' && inp.value.trim() ? inp.value.trim().slice(0, 60) : null);
     dlg.addEventListener('close', onClose);
     dlg.returnValue = ''; dlg.showModal();
-    setTimeout(() => { inp.focus(); inp.select(); }, 60);
+    // Primero se quita el foco de cualquier otro sitio y se pausa la escucha de "Patrick" mientras escribes
+    try { wakePause(true); } catch {}
+    setTimeout(() => { inp.removeAttribute('readonly'); inp.disabled = false; inp.focus({ preventScroll: true }); try { inp.setSelectionRange(0, inp.value.length); } catch {} }, 80);
   });
 }
 $('#nameCancel').onclick = () => $('#nameDlg').close('cancel');
@@ -3153,6 +3366,7 @@ $('#langSel').onchange = e => { ls.set('cm_lang', setLang(e.target.value)); toas
 // ---------- Accesos rápidos (icono de Android y barra de tareas de Windows) ----------
 function goShortcut(seccion) {
   if (!seccion) return;
+  if (seccion.startsWith('importar:')) { const t = seccion.slice(9); show('import'); $('#linkUrl').value = (t.match(/https?:\/\/\S+/) || [t])[0]; toast('Enlace recibido: importando la lista'); setTimeout(() => importLink(t), 400); return; }
   if (seccion === 'buscar') { show('search'); setTimeout(() => $('#q')?.focus(), 80); }
   else if (seccion === 'descargadas') show('downloads');
   else if (seccion === 'libros') show('books');
@@ -3606,6 +3820,8 @@ $('#navMore').onclick = () => $('#moreDlg').showModal();
 $('#moreDlg .more-grid').onclick = e => {
   const b = e.target.closest('[data-go]'); if (!b) return; const g = b.dataset.go; $('#moreDlg').close();
   if (g === 'wrap') return openWrap();
+  if (g === 'streaks') return openStreaks();
+  if (g === 'premium') return openPremium();
   if (g === 'podcasts' || g === 'live') { show('home'); homeFilter = g; applyHomeFilter(); return; }
   show(g);
 };
@@ -3659,3 +3875,77 @@ window.__cm = { applyUi, renderTops, renderFollows, get follows() { return follo
 
 $('#onlyDl').checked = ls.get('cm_onlydl', false);
 $('#onlyDl').onchange = e => { ls.set('cm_onlydl', e.target.checked); if ($('#q').value.trim()) $('#searchForm').requestSubmit(); };
+
+// 3.1: al escribir, el cuadro de texto se mantiene a la vista aunque se abra el teclado
+document.addEventListener('focusin', e => {
+  const t = e.target; if (!t.matches?.('input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea')) return;
+  // Solo si el teclado lo ha tapado de verdad; si se ve, no se mueve nada
+  setTimeout(() => { try { const vv = window.visualViewport, r = t.getBoundingClientRect(), h = vv ? vv.height : innerHeight; if (document.activeElement === t && (r.bottom > h - 8 || r.top < 0)) t.scrollIntoView({ block: 'center' }); } catch {} }, 350);
+});
+window.visualViewport?.addEventListener('resize', () => {
+  const vv = window.visualViewport; document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - vv.height) + 'px');
+});
+
+// ---------- 3.1: rachas y premium (de momento sin cobro: se consigue con la racha, las fichas y códigos) ----------
+let premium = ls.get('cm_premium', { until: 0, log: [], used: [], claimed: 0 });
+const isPremium = () => premiumOn(premium);
+function savePremium() { ls.set('cm_premium', premium); paintPremium(); }
+function grantPremium(days, why) { premium = { ...addPremium(premium, days, why), claimed: premium.claimed || 0, used: premium.used || [], promo: premium.promo }; savePremium(); toast(`Premium activado ${days} días (${why})`); }
+function paintPremium() {
+  const on = isPremium(); document.documentElement.classList.toggle('is-premium', on);
+  $('#hdrAvatar').classList.toggle('prem', on);
+  const left = premiumDaysLeft(premium);
+  for (const el of document.querySelectorAll('.prem-state')) el.textContent = on ? `Premium activo: te quedan ${left} ${left === 1 ? 'día' : 'días'}` : 'Ahora tienes la versión gratis';
+  if (!on && THEMES[lookCfg.theme]?.premium) { lookCfg.theme = 'morado'; saveLook?.(); }
+}
+function openStreaks() {
+  const cur = streakAlive(streak, dayKey()), best = streak?.best || 0;
+  const due = streakPrizesDue(best, premium.claimed || 0);
+  $('#stkCur').textContent = cur; $('#stkBest').textContent = best; $('#stkTotal').textContent = streak?.total || 0;
+  const target = (Math.floor(best / STREAK_PRIZE_EVERY) + 1) * STREAK_PRIZE_EVERY;
+  $('#stkNext').textContent = due ? '¡Tienes un premio esperando!' : `Próximo premio a los ${target} días seguidos: te faltan ${Math.max(1, target - cur)} días`;
+  $('#stkBar').value = (best % STREAK_PRIZE_EVERY) / STREAK_PRIZE_EVERY * 100;
+  $('#stkPrize').hidden = !due; $('#stkPrizeN').textContent = due > 1 ? `${due} premios` : '1 premio';
+  $('#stkChips').textContent = chipsSt.chips;
+  $('#stkSwap').disabled = chipsSt.chips < CHIPS_FOR_PREMIUM;
+  $('#stkSwapNote').textContent = chipsSt.chips < CHIPS_FOR_PREMIUM ? `Te faltan ${CHIPS_FOR_PREMIUM - chipsSt.chips} fichas` : `Puedes cambiar ${Math.floor(chipsSt.chips / CHIPS_FOR_PREMIUM) * CHIPS_PREMIUM_DAYS} días de premium`;
+  paintPremium();
+  if (!$('#streakDlg').open) $('#streakDlg').showModal();
+}
+function claimPrize(kind) {
+  if (!streakPrizesDue(streak?.best || 0, premium.claimed || 0)) return toast('Todavía no hay premio: sigue con tu racha');
+  premium.claimed = (premium.claimed || 0) + 1;
+  if (kind === 'premium') grantPremium(PRIZE_PREMIUM_DAYS, `racha de ${premium.claimed * STREAK_PRIZE_EVERY} días`);
+  else { ls.set('cm_premium', premium); chipsSt = award(chipsSt, PRIZE_CHIPS, 'Premio de racha'); ls.set('cm_chips', chipsSt); toast(`${PRIZE_CHIPS} fichas para ti`); }
+  openStreaks(); renderStats?.();
+}
+$('#stkTakePrem').onclick = () => claimPrize('premium');
+$('#stkTakeChips').onclick = () => claimPrize('chips');
+$('#stkSwap').onclick = () => {
+  if (chipsSt.chips < CHIPS_FOR_PREMIUM) return toast(`Necesitas ${CHIPS_FOR_PREMIUM} fichas`);
+  chipsSt = award(chipsSt, -CHIPS_FOR_PREMIUM, 'Cambio por premium'); ls.set('cm_chips', chipsSt);
+  grantPremium(CHIPS_PREMIUM_DAYS, `${CHIPS_FOR_PREMIUM} fichas`); openStreaks(); renderStats?.();
+};
+$('#stkPremium').onclick = () => { $('#streakDlg').close(); openPremium(); };
+// El código de promoción de regalo: uno por móvil, vale 6 días de premium
+function promoGift() { if (!premium.promo) { premium.promo = makePromoCode(PROMO_DAYS); ls.set('cm_premium', premium); } return premium.promo; }
+function openPremium() {
+  $('#promoGift').textContent = promoGift();
+  $('#promoGiftUsed').hidden = !(premium.used || []).includes(readPromoCode(premium.promo)?.id);
+  $('#promoIn').value = ''; paintPremium();
+  if (!$('#premiumDlg').open) $('#premiumDlg').showModal();
+}
+function redeemCode(raw) {
+  const c = readPromoCode(raw);
+  if (!c) return toast('Ese código no es válido. Revisa que esté bien escrito (RITMO-XXXXXX-XXXXXX)');
+  premium.used ||= [];
+  if (premium.used.includes(c.id)) return toast('Ese código ya se ha usado en este móvil');
+  premium.used.push(c.id); grantPremium(c.days, 'código ' + c.code); openPremium();
+}
+$('#promoForm').onsubmit = e => { e.preventDefault(); redeemCode($('#promoIn').value); };
+$('#promoUseGift').onclick = () => redeemCode(promoGift());
+$('#promoCopy').onclick = async () => { if (await copyText(promoGift())) toast('Código copiado'); };
+$('#premBuy').onclick = () => toast('El pago todavía no está activo. De momento consigue premium gratis con la racha, las fichas o un código.');
+$('#premToStreaks').onclick = () => { $('#premiumDlg').close(); openStreaks(); };
+paintPremium();
+window.__cmPrem = { get premium() { return premium; }, set premium(v) { premium = v; savePremium(); }, isPremium, grantPremium, redeemCode, openStreaks, openPremium, claimPrize, get chips() { return chipsSt; }, set chips(v) { chipsSt = v; ls.set('cm_chips', v); }, set streak(v) { streak = v; ls.set('cm_streak', v); } };

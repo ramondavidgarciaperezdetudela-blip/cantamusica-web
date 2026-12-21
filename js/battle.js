@@ -39,3 +39,34 @@ export class Battle {
   record(score) { if (!this.finished) { this.current.score = score; this.turn++; } }
   get all() { return ranking([...this.previous, ...this.players]); }
 }
+
+// Relevo: canta uno hasta que falla una línea; entonces sale la X roja y le toca al siguiente.
+// Gana quien más líneas acierte. Cada jugador puede fallar hasta "lives" veces antes de quedar fuera.
+export class RelayBattle {
+  constructor(song, names, lives = 3) {
+    this.mode = 'relevo';
+    this.song = song;
+    this.previous = [];
+    this.lives = lives;
+    this.players = names.map(n => ({ name: n, score: 0, fails: 0 }));
+    this.turn = 0;
+    this.done = false;
+  }
+  get alive() { return this.players.filter(p => p.fails < this.lives); }
+  get current() { return this.players[this.turn % this.players.length]; }
+  get finished() { return this.done; }
+  hit() { if (!this.done) this.current.score++; }
+  fail() {
+    if (this.done) return null;
+    const who = this.current; who.fails++;
+    if (!this.alive.length) { this.done = true; return null; }
+    // Pasa al siguiente que siga en juego
+    for (let k = 1; k <= this.players.length; k++) {
+      const i = (this.turn + k) % this.players.length;
+      if (this.players[i].fails < this.lives) { this.turn = i; break; }
+    }
+    return this.current;
+  }
+  end() { this.done = true; }
+  get all() { return [...this.players].sort((a, b) => b.score - a.score || a.fails - b.fails); }
+}

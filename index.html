@@ -44,6 +44,8 @@
       </div>
     </div>
     <div class="home-tiles" data-hs="all">
+      <button class="tile tile-streak" id="tileStreaks" onclick="window.__cmPrem.openStreaks()"><b>Rachas</b><span>Premios cada 60 días</span></button>
+      <button class="tile tile-prem" id="tilePremium" onclick="window.__cmPrem.openPremium()"><b>Premium</b><span class="prem-state">Versión gratis</span></button>
       <button class="tile" id="tileDj"><b>Sala DJ</b><span>Platos, pads y luces</span></button>
       <button class="tile" id="tileLive"><b>Radio FM</b><span>Emisoras en directo</span></button>
       <button class="tile" id="tileWrap"><b>Tu resumen</b><span>Tu año y tus meses</span></button>
@@ -129,7 +131,7 @@
       <div class="row"><button id="albumPlay" class="btn primary">Escuchar álbum</button><button id="albumSave" class="btn">Guardar como lista</button></div>
       <p class="hint">Con "Repetir: todas" en la barra de abajo se repite el álbum entero.</p>
     </div>
-    <div id="resTools" class="list-tools" hidden><button id="resPlay" class="btn primary">Reproducir todas</button><button id="resShuffle" class="btn shuf-btn" aria-pressed="false">Aleatorio</button></div>
+    <div id="resTools" class="list-tools" hidden><button id="resPlay" class="btn primary">Reproducir todas</button><button id="resShuffle" class="btn shuf-btn" aria-pressed="false">Aleatorio</button><button id="resVideos" class="btn" title="Vídeos completos con licencia libre que se pueden descargar">Vídeos libres</button></div>
     <ul id="results" class="tracks"></ul>
   </section>
 
@@ -178,6 +180,14 @@
   <!-- Importar -->
   <section id="view-import" class="view">
     <h2>Importar playlists</h2>
+    <div class="card link-card">
+      <h3>Pegar el enlace de una playlist</h3>
+      <p class="hint">De cualquier app de música: Spotify, YouTube, YouTube Music, Deezer, Apple Music, Amazon Music, Tidal o SoundCloud. En la otra app toca Compartir > Copiar enlace y pégalo aquí. RITMO lee los títulos y busca cada canción en fuentes legales.</p>
+      <input id="linkUrl" type="url" inputmode="url" placeholder="https://open.spotify.com/playlist/..." aria-label="Enlace de la playlist">
+      <input id="linkName" placeholder="Nombre (si lo dejas vacío, el de la lista)" aria-label="Nombre de la playlist importada">
+      <div class="row"><button id="linkPaste" class="btn">Pegar y entrar</button><button id="linkBtn" class="btn primary">Importar enlace</button></div>
+      <p id="linkMsg" class="hint" aria-live="polite"></p>
+    </div>
     <div class="card">
       <h3>Pegar lista o subir CSV</h3>
       <p class="hint">Sirve para Spotify, YouTube Music, Amazon Music, Apple Music y otros: exporta tu playlist con TuneMyMusic, Soundiiz o Exportify y sube el CSV, o pega una canción por línea con el formato "Artista - Título".</p>
@@ -426,6 +436,7 @@
     </div>
     <div id="battleBar" class="battlebar" hidden>
       <strong id="bTurn"></strong>
+      <div id="bRelay" class="relay" hidden></div>
       <div class="row"><button id="bEnd" class="btn primary">Terminar turno</button><button id="bNext" class="btn primary" hidden>Empezar turno</button><button id="bQuit" class="btn">Salir</button></div>
     </div>
     <div id="battleResult" class="card result" hidden>
@@ -434,6 +445,8 @@
       <div class="row center"><button id="bShare" class="btn primary">Retar a un amigo</button><button id="bAgain" class="btn" onclick="document.getElementById('battleBtn').click()">Revancha</button></div>
       <input id="bLink" readonly aria-label="Enlace del reto" placeholder="El enlace del reto aparecerá aquí">
     </div>
+    <div id="kFail" class="kfail" hidden role="alert"><span class="kfail-x" aria-hidden="true">X</span><strong id="kFailTxt"></strong></div>
+    <p id="kMicState" class="hint kmic-state" aria-live="polite"></p>
     <div id="lyrics" data-noi18n class="lyrics" aria-live="polite"><p class="hint">Las letras aparecerán aquí.</p></div>
     <div class="ksync" id="kSyncBox">
       <span class="ksync-lbl">Letra al compás</span>
@@ -443,6 +456,11 @@
       <button id="kSync" class="btn small primary" aria-pressed="false">Sincronizar</button>
       <button id="kOffReset" class="btn small">Quitar ajuste</button>
       <small id="kSyncNote" class="hint"></small>
+    </div>
+    <div class="ksync klyr-tools">
+      <small id="kLyrFrom" class="hint"></small>
+      <button id="kLyrWeb" class="btn small">Buscar letra en Google</button>
+      <button id="kLyrPaste" class="btn small">Pegar la letra</button>
     </div>
     <div class="kcontrols">
       <meter id="vu" min="0" max="1" value="0" aria-label="Nivel de voz"></meter>
@@ -520,6 +538,7 @@
     <button id="prevBtn" class="ic" aria-label="Anterior">&#9664;&#9664;</button>
     <button id="playBtn" class="ic big" aria-label="Reproducir">&#9654;</button>
     <button id="nextBtn" class="ic" aria-label="Siguiente">&#9654;&#9654;</button>
+    <button id="miniPip" class="ic pip-btn" aria-label="Ventana flotante: sigue sonando aunque cambies de app" title="Flotante"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19 7h-8v6h8V7zm2-4H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z"/></svg><span>Flotante</span></button>
     <button id="tdBtn" class="ic td-btn" aria-label="Escuchar en el tocadiscos" title="Tocadiscos"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 4.5a7.5 7.5 0 0 0-7.5 7.5h1.5A6 6 0 0 1 12 6V4.5z"/></svg><span>Tocadiscos</span></button>
     <button id="karaokeBtn" class="btn primary" aria-label="Abrir karaoke">Karaoke</button>
   </div>
@@ -664,6 +683,8 @@
     <button data-go="books"><b>Libros</b><span>Lee mientras suena</span></button>
     <button data-go="dj"><b>Sala DJ</b><span>Platos y fusión</span></button>
     <button data-go="karaoke"><b>Karaoke</b><span>Canta con la letra</span></button>
+    <button data-go="streaks" class="go-streak"><b>Rachas</b><span>Premios cada 60 días</span></button>
+    <button data-go="premium" class="go-prem"><b>Premium</b><span>Gratis con racha o fichas</span></button>
     <button data-go="wrap"><b>Tu resumen</b><span>Tu año y tus meses</span></button>
     <button data-go="podcasts"><b>Podcasts</b><span>Episodios completos</span></button>
     <button data-go="live"><b>Radio FM</b><span>Emisoras en directo</span></button>
@@ -685,6 +706,79 @@
   <div class="sheet-head"><h3>Tu perfil</h3><form method="dialog"><button class="btn small" value="cancel">Listo</button></form></div>
   <div class="profile-row"><button id="profilePic" type="button" class="avatar big" aria-label="Cambiar tu foto"><img id="profileImg" alt="" hidden><span id="profileIni">C</span></button><div><input id="profileName" maxlength="20" placeholder="Tu nombre" aria-label="Tu nombre"><p class="hint">Sale en el saludo de Inicio y en el ranking. Se queda solo en tu móvil.</p></div></div>
   <div class="row"><button id="profilePhoto" type="button" class="btn primary">Cambiar la foto</button><button id="profileNoPhoto" type="button" class="btn">Quitar la foto</button></div>
+</dialog>
+<dialog id="streakDlg" class="sheet streak-dlg">
+  <div class="sheet-head"><h3>Tus rachas</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
+  <div class="stk-nums">
+    <div><b id="stkCur">0</b><span>días seguidos ahora</span></div>
+    <div><b id="stkBest">0</b><span>tu récord</span></div>
+    <div><b id="stkTotal">0</b><span>días con música</span></div>
+  </div>
+  <progress id="stkBar" max="100" value="0" aria-label="Camino al próximo premio"></progress>
+  <p id="stkNext" class="hint"></p>
+  <div id="stkPrize" class="card stk-prize" hidden>
+    <h4>Premio de racha: <span id="stkPrizeN">1 premio</span></h4>
+    <p class="hint">Cada 60 días seguidos escuchando música eliges uno:</p>
+    <div class="row wrap"><button id="stkTakePrem" class="btn primary">7 días de premium</button><button id="stkTakeChips" class="btn">50 fichas</button></div>
+  </div>
+  <div class="card">
+    <h4>Cambiar fichas por premium</h4>
+    <p class="hint">Tienes <b id="stkChips">0</b> fichas. Cada 2000 fichas se cambian por 7 días de premium.</p>
+    <button id="stkSwap" class="btn primary">Cambiar 2000 fichas por premium</button>
+    <small id="stkSwapNote" class="hint"></small>
+  </div>
+  <p class="prem-state hint"></p>
+  <button id="stkPremium" class="btn">Ver premium y códigos</button>
+</dialog>
+<dialog id="premiumDlg" class="sheet premium-dlg">
+  <div class="sheet-head"><h3>RITMO Premium</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
+  <p class="prem-state prem-big"></p>
+  <ul class="prem-perks">
+    <li>Fichas al doble en todo lo que hagas</li>
+    <li>Temas exclusivos Oro y Aurora</li>
+    <li>Insignia dorada en tu foto de perfil</li>
+    <li>Todo lo gratis sigue siendo gratis: no se quita nada</li>
+  </ul>
+  <div class="card promo-card">
+    <h4>Tu código de regalo</h4>
+    <p class="hint">RITMO te regala un código de promoción con 6 días de premium. Úsalo ahora o pásaselo a quien quieras (vale una vez en cada móvil).</p>
+    <code id="promoGift" class="promo-code" data-noi18n></code>
+    <div class="row wrap"><button id="promoUseGift" class="btn primary">Usar mi código</button><button id="promoCopy" class="btn">Copiar código</button></div>
+    <small id="promoGiftUsed" class="hint" hidden>Ya lo has usado en este móvil.</small>
+  </div>
+  <form id="promoForm" class="card">
+    <h4>Canjear un código</h4>
+    <input id="promoIn" placeholder="RITMO-XXXXXX-XXXXXX" autocomplete="off" autocapitalize="characters" aria-label="Código de premium">
+    <button class="btn primary">Canjear</button>
+  </form>
+  <div class="card prem-plans">
+    <h4>Comprar premium</h4>
+    <div class="plans"><div><b>Semana</b><span>7 días</span></div><div><b>Mes</b><span>30 días</span></div><div><b>Año</b><span>365 días</span></div></div>
+    <p class="hint">El pago todavía no está activo. Cuando lo esté, al pagar la app te dará el código del premium que elijas.</p>
+    <button id="premBuy" class="btn" aria-disabled="true">Pago próximamente</button>
+  </div>
+  <button id="premToStreaks" class="btn">Conseguirlo gratis con la racha o las fichas</button>
+</dialog>
+<dialog id="crDlg" class="sheet cr-dlg">
+  <h3><span class="cr-ico" aria-hidden="true">!</span> Canción con derechos de autor</h3>
+  <p><strong id="crSong" data-noi18n></strong></p>
+  <p>Esta canción tiene protección de derechos de autor. En RITMO la puedes escuchar entera, pero no se puede descargar <span id="crKind">el MP3</span>: la app no la descarga.</p>
+  <p class="cr-warn">Si la descargas por tu cuenta con otro programa o web, puede ser ilegal y podrías tener problemas legales (reclamaciones del autor o de la discográfica, multas). Hazlo solo si tienes permiso o la has comprado.</p>
+  <p class="hint">Enlace de la canción:</p>
+  <input id="crLink" readonly aria-label="Enlace de la canción" data-noi18n>
+  <div class="row wrap"><button id="crCopy" class="btn">Copiar enlace</button><button id="crOpen" class="btn">Abrir enlace</button><button id="crExt" class="btn">Enviar a otra app</button><button id="crClose" class="btn primary">Entendido</button></div>
+</dialog>
+<dialog id="videoDlg" class="sheet video-dlg">
+  <div class="sheet-head"><h3 id="videoTitle" data-noi18n>Vídeo</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
+  <video id="videoEl" controls playsinline style="width:100%;max-height:60vh;background:#000;border-radius:12px"></video>
+</dialog>
+<dialog id="lyrPasteDlg" class="sheet name-dlg">
+  <form id="lyrPasteForm" method="dialog">
+    <h3>Pegar la letra</h3>
+    <p class="hint">Copia la letra de cualquier web y pégala aquí. Se guarda solo para esta canción. Si lleva tiempos como [00:12.50] irá al compás; si no, se reparte por la canción y la puedes cuadrar con "Sincronizar".</p>
+    <textarea id="lyrPasteTxt" rows="9" aria-label="Letra de la canción" placeholder="Pega aquí la letra"></textarea>
+    <div class="row"><button type="button" id="lyrPasteCancel" class="btn">Cancelar</button><button class="btn primary">Guardar letra</button></div>
+  </form>
 </dialog>
 <dialog id="nameDlg" class="sheet name-dlg">
   <form id="nameForm" method="dialog">
@@ -747,6 +841,11 @@
   <form method="dialog">
     <h3>Combate de karaoke</h3>
     <p class="hint">Canción: <strong id="bSong"></strong>. Cantáis por turnos en este móvil y gana quien saque más puntuación. Al final puedes enviar el resultado como reto a otros amigos que tengan la app.</p>
+    <fieldset class="bmode"><legend>Modo de juego</legend>
+      <label class="chk"><input type="radio" name="bmode" id="bModeTurns" checked> Por turnos: cada uno canta la canción entera y gana el mejor porcentaje</label>
+      <label class="chk"><input type="radio" name="bmode" id="bModeRelay"> Relevo: canta uno hasta que falla una línea (sale una X roja) y sigue el siguiente</label>
+      <label class="chk">Fallos permitidos por jugador en el relevo <select id="bLives" aria-label="Fallos permitidos"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label>
+    </fieldset>
     <div id="bPlayers"><input placeholder="Jugador 1" aria-label="Jugador 1"><input placeholder="Jugador 2" aria-label="Jugador 2"></div>
     <div class="row"><button type="button" id="bAddPlayer" class="btn">Añadir jugador</button></div>
     <div class="row"><button value="cancel" class="btn">Cancelar</button><button id="bStart" class="btn primary">Empezar</button></div>

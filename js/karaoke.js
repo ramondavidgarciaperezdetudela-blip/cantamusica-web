@@ -106,9 +106,18 @@ export class AudioEngine {
 
   async startMic() {
     const ctx = this.ensureCtx();
-    this.micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false }
-    });
+    if (!navigator.mediaDevices?.getUserMedia) { const e = new Error('Sin micrófono'); e.name = 'NotFoundError'; throw e; }
+    // Primero con ganancia automática (la voz llega más fuerte en móviles); si el móvil no lo acepta, con lo básico
+    try {
+      this.micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true }
+      });
+    } catch (e) {
+      if (e.name === 'NotAllowedError' || e.name === 'SecurityError') throw e;
+      this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+    // Android a veces deja el contexto de audio parado: hay que esperar a que arranque o el micro no da nivel
+    try { if (ctx.state !== 'running') await ctx.resume(); } catch {}
     this.micNode = ctx.createMediaStreamSource(this.micStream);
     this.micGain = ctx.createGain();
     this.micGain.gain.value = 0; // retorno apagado por defecto para evitar acoples
@@ -139,8 +148,11 @@ export class AudioEngine {
     if (!this.analyser) return 0;
     this.analyser.getFloatTimeDomainData(this.buf);
     let s = 0; for (const x of this.buf) s += x * x;
-    return Math.min(1, Math.sqrt(s / this.buf.length) * 4);
+    return Math.min(1, Math.sqrt(s / this.buf.length) * 6);
   }
+
+  // true si el micro está encendido pero no entra ningún sonido (micro ocupado por otra app o silenciado)
+  get micSilent() { return this.micOn && this.micStream.getAudioTracks().every(t => t.muted || t.readyState !== 'live'); }
 
   startRecording() {
     if (!this.micOn || typeof MediaRecorder === 'undefined') return false;
@@ -162,14 +174,31 @@ export class AudioEngine {
   }
 }
 
-// Puntuación sencilla: porcentaje del tiempo con letra en el que se detecta voz
+// Puntuación: porcentaje del tiempo con letra en el que se detecta voz.
+// Aprende el ruido de fondo (la propia canción que se cuela por el micro) para no contarlo como voz.
 export class Scorer {
-  constructor(threshold = 0.06) { this.threshold = threshold; this.reset(); }
-  reset() { this.singing = 0; this.total = 0; }
+  constructor(threshold = 0.035) { this.threshold = threshold; this.floor = 0.02; this.reset(); }
+  reset() { this.singing = 0; this.total = 0; this.peak = 0; }
+  limit() { return Math.max(this.threshold, this.floor * 1.6 + 0.015); }
+  isVoice(level) { return level > this.limit(); }
   sample(level, lyricActive) {
-    if (!lyricActive) return;
+    if (level > this.peak) this.peak = level;
+    if (!lyricActive) {
+      // Entre líneas se mide el ruido: sube despacio y baja rápido
+      this.floor = level > this.floor ? this.floor * 0.98 + level * 0.02 : this.floor * 0.9 + level * 0.1;
+      this.floor = Math.min(this.floor, 0.3);
+      return false;
+    }
     this.total++;
-    if (level > this.threshold) this.singing++;
+    const v = this.isVoice(level);
+    if (v) this.singing++;
+    return v;
   }
   get value() { return this.total ? Math.round((this.singing / this.total) * 100) : 0; }
+}
+
+// Decide si una línea se ha cantado: 'ok', 'fail' o null si es demasiado corta para juzgar
+export function lineVerdict(samples, voiced, secs) {
+  if (secs < 1.2 || samples < 8) return null;
+  return voiced / samples >= 0.25 ? 'ok' : 'fail';
 }

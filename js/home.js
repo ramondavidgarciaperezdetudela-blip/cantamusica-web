@@ -329,3 +329,46 @@ export async function podcastEpisodes(pod, fetchFn = fetch, limit = 25) {
     duration: Math.round((e.trackTimeMillis || 0) / 1000), stream: e.episodeUrl, source: 'Podcast', full: true, podcast: true, downloadable: false, date: (e.releaseDate || '').slice(0, 10),
   }));
 }
+
+// ---------- 3.1: menú de rachas y premium ----------
+// Cada 60 días de racha se elige un premio: 7 días de premium o 50 fichas. 2000 fichas se cambian por premium.
+export const STREAK_PRIZE_EVERY = 60, PRIZE_PREMIUM_DAYS = 7, PRIZE_CHIPS = 50;
+export const CHIPS_FOR_PREMIUM = 2000, CHIPS_PREMIUM_DAYS = 7, PROMO_DAYS = 6;
+export function streakPrizesDue(best, claimed = 0) { return Math.max(0, Math.floor((best || 0) / STREAK_PRIZE_EVERY) - claimed); }
+export const daysToPrize = cur => STREAK_PRIZE_EVERY - ((cur || 0) % STREAK_PRIZE_EVERY);
+export function addPremium(pr, days, why, now = Date.now()) {
+  pr = { until: 0, log: [], used: [], ...(pr || {}) };
+  const from = Math.max(now, pr.until || 0);
+  return { ...pr, until: from + days * 864e5, log: [...pr.log, { days, why, at: now }].slice(-30) };
+}
+export const premiumOn = (pr, now = Date.now()) => !!pr && (pr.until || 0) > now;
+export const premiumDaysLeft = (pr, now = Date.now()) => premiumOn(pr, now) ? Math.ceil((pr.until - now) / 864e5) : 0;
+
+// Códigos de promoción: RITMO-XXXXXX-YYYYYY. Llevan los días de premium y una firma, así que no vale inventarse uno.
+// Se usan una sola vez en cada móvil. Con tools/generar-codigo.mjs se crean los de pago cuando haya cobro.
+const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const PROMO_KEY = 'ritmo-premium-2026-v1';
+function sig(payload) {
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  for (const ch of PROMO_KEY + '|' + payload + '|' + PROMO_KEY) {
+    const c = ch.charCodeAt(0);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ (c + 131), 0x5bd1e995) >>> 0; b ^= b >>> 15;
+  }
+  let n = (a ^ Math.imul(b, 2654435761)) >>> 0, m = (b + a * 7) >>> 0, out = '';
+  for (let i = 0; i < 6; i++) { out += ALPHA[(i % 2 ? m : n) % 32]; if (i % 2) m = Math.floor(m / 32); else n = Math.floor(n / 32); }
+  return out;
+}
+export function makePromoCode(days, nonce = Math.floor(Math.random() * 32 ** 4)) {
+  days = Math.max(1, Math.min(31 * 12, Math.round(days)));
+  const d = ALPHA[Math.floor(days / 32) % 32] + ALPHA[days % 32];
+  let r = ''; for (let i = 0, x = nonce; i < 4; i++) { r += ALPHA[x % 32]; x = Math.floor(x / 32); }
+  const p = d + r;
+  return `RITMO-${p}-${sig(p)}`;
+}
+export function readPromoCode(code) {
+  const m = String(code || '').toUpperCase().replace(/[\s_]/g, '').match(/^(?:RITMO-?)?([2-9A-Z]{6})-?([2-9A-Z]{6})$/);
+  if (!m || sig(m[1]) !== m[2]) return null;
+  const days = ALPHA.indexOf(m[1][0]) * 32 + ALPHA.indexOf(m[1][1]);
+  return days > 0 ? { days, id: m[1], code: `RITMO-${m[1]}-${m[2]}` } : null;
+}

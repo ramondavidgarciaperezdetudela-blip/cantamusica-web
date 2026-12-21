@@ -320,15 +320,39 @@ export async function matchTrack(want, fetchFn = fetch, opts = {}) {
 }
 
 // Letras sincronizadas de LRCLIB (base de datos abierta)
+// Quita del título lo que estorba para buscar la letra: (Official Video), feat., Remastered, [Lyrics]...
+export function lyricsTitle(t) {
+  return String(t || '')
+    .replace(/\s*[\(\[][^\)\]]*(official|video|audio|lyric|letra|remaster|live|en vivo|directo|feat|ft\.|hd|4k|visuali[sz]er|version|versión)[^\)\]]*[\)\]]/gi, '')
+    .replace(/\s+-\s+(remaster(ed)?|live|en vivo|single|radio edit|\d{4} remaster).*$/i, '')
+    .replace(/\s+(feat\.?|ft\.?|con)\s.+$/i, '')
+    .replace(/\s{2,}/g, ' ').trim();
+}
+
+// Busca la letra en varios sitios gratuitos y sin clave: LRCLIB (con tiempos) y, si no está, lyrics.ovh
 export async function fetchLyrics(track, fetchFn = fetch) {
-  const p = new URLSearchParams({ track_name: track.title, artist_name: track.artist || '' });
+  const title = lyricsTitle(track.title) || track.title;
+  const artist = String(track.artist || '').split(/,|&| y | x | feat/i)[0].trim();
+  const tryJson = async url => { try { const r = await fetchFn(url); return r.ok ? await r.json() : null; } catch { return null; } };
+  // 1. LRCLIB exacto (con la duración para coger la versión buena)
+  const p = new URLSearchParams({ track_name: title, artist_name: artist });
   if (track.duration) p.set('duration', String(Math.round(track.duration)));
-  let r = await fetchFn('https://lrclib.net/api/get?' + p);
-  if (r.ok) { const j = await r.json(); if (j.syncedLyrics || j.plainLyrics) return j; }
-  r = await fetchFn('https://lrclib.net/api/search?q=' + encodeURIComponent(`${track.artist} ${track.title}`));
-  if (!r.ok) return null;
-  const arr = await r.json();
-  return pickLyrics(arr, track);
+  let j = await tryJson('https://lrclib.net/api/get?' + p);
+  if (j && (j.syncedLyrics || j.plainLyrics)) return { ...j, from: 'LRCLIB' };
+  // 2. LRCLIB buscando por artista y título, y luego solo por título
+  for (const q of [`${artist} ${title}`, title]) {
+    const arr = await tryJson('https://lrclib.net/api/search?q=' + encodeURIComponent(q.trim()));
+    const ok = Array.isArray(arr) ? arr.filter(x => (x.syncedLyrics || x.plainLyrics) && (q === title ? !artist || (x.artistName || '').toLowerCase().includes(artist.toLowerCase().slice(0, 4)) : true)) : [];
+    const best = pickLyrics(ok, track);
+    if (best) return { ...best, from: 'LRCLIB' };
+  }
+  // 3. lyrics.ovh (letra sin tiempos; la app la reparte por la canción)
+  if (artist) {
+    const o = await tryJson(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`);
+    const txt = o?.lyrics?.replace(/\r/g, '').replace(/^Paroles de la chanson.*\n/i, '').trim();
+    if (txt) return { plainLyrics: txt, from: 'lyrics.ovh' };
+  }
+  return null;
 }
 
 // De varias letras posibles, la sincronizada cuya duración se parece más a la canción que suena
@@ -381,4 +405,45 @@ export async function chartTracks(fetchFn = fetch) {
   try { const r = await fetchFn(url); if (!r.ok) throw new Error(); j = await r.json(); }
   catch (e) { if (typeof document === 'undefined') throw new Error('Deezer no responde'); j = await jsonp(url + '&output=jsonp'); }
   return (j.data || []).filter(t => t.preview).map(t => ({ title: t.title_short || t.title, artist: t.artist?.name || '', stream: t.preview, artwork: t.album?.cover_big || '' }));
+}
+
+// Lista de YouTube o YouTube Music sin clave (servidores públicos Piped e Invidious): solo títulos y artistas
+export async function ytPlaylistFree(id, fetchFn = fetch) {
+  for (const base of PIPED) {
+    try {
+      const j = await getJSON(`${base}/playlists/${encodeURIComponent(id)}`, fetchFn, 9000);
+      const items = (j.relatedStreams || []).map(v => { const c = cleanYTTitle(v.title || '', v.uploaderName || ''); return { title: c.title, artist: c.artist, duration: v.duration || 0 }; });
+      if (items.length) return { name: j.name || 'YouTube', items };
+    } catch {}
+  }
+  for (const base of INVIDIOUS) {
+    try {
+      const j = await getJSON(`${base}/api/v1/playlists/${encodeURIComponent(id)}`, fetchFn, 9000);
+      const items = (j.videos || []).map(v => { const c = cleanYTTitle(v.title || '', v.author || ''); return { title: c.title, artist: c.artist, duration: v.lengthSeconds || 0 }; });
+      if (items.length) return { name: j.title || 'YouTube', items };
+    } catch {}
+  }
+  return null;
+}
+
+// Vídeos musicales completos con licencia libre (Internet Archive): se pueden ver y descargar en MP4
+export async function searchArchiveVideos(q, fetchFn = fetch) {
+  const query = `(${q}) AND mediatype:(movies) AND (subject:(music OR musica OR "music video" OR concert OR concierto) OR collection:(musicvideos OR concerts)) AND licenseurl:*`;
+  const j = await getJSON(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(query)}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=licenseurl&rows=8&output=json`, fetchFn, 9000);
+  const docs = j.response?.docs || [];
+  const per = await Promise.allSettled(docs.map(async d => {
+    const m = await getJSON(`https://archive.org/metadata/${encodeURIComponent(d.identifier)}`, fetchFn, 9000);
+    const vids = (m.files || []).filter(f => /\.(mp4|webm|ogv)$/i.test(f.name || '') && !/thumb|sample/i.test(f.name));
+    const f = vids.find(x => /\.mp4$/i.test(x.name) && /h\.?264|mpeg4|512kb/i.test(x.format || x.name)) || vids.find(x => /\.mp4$/i.test(x.name)) || vids[0];
+    if (!f) return [];
+    const url = `https://archive.org/download/${encodeURIComponent(d.identifier)}/${f.name.split('/').map(encodeURIComponent).join('/')}`;
+    const len = String(f.length || '').includes(':') ? f.length.split(':').reduce((a, x) => a * 60 + +x, 0) : Math.round(+f.length || 0);
+    return [{
+      id: `iav:${d.identifier}`, title: [].concat(d.title || m.metadata?.title || d.identifier)[0], artist: [].concat(d.creator || m.metadata?.creator || '')[0] || '',
+      album: 'Vídeo', duration: len, artwork: `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`,
+      stream: url, download: url, videoUrl: url, video: true, videoSize: +f.size || 0, license: [].concat(d.licenseurl || '')[0],
+      source: 'Internet Archive', full: true, downloadable: true, fileExport: true,
+    }];
+  }));
+  return per.flatMap(x => x.status === 'fulfilled' ? x.value : []);
 }
