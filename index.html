@@ -347,6 +347,7 @@
     <div class="card nologin"><strong>Sin cuentas</strong><p class="hint">No hace falta registrarse ni iniciar sesión: todo funciona sin cuentas ni claves.</p></div>
     <div class="card"><div class="row between"><div><strong>Fondo de pantalla de la app</strong><p class="hint">Tu foto detrás de toda la app y en la barra de música de abajo.</p></div><button id="setImages" class="btn primary">Elegir fondo</button></div></div>
     <div id="pipCard" class="card" hidden><div class="row between"><div><strong>Ventana flotante</strong><p class="hint pip-state"></p></div><button class="btn primary pip-fix" hidden>Activar</button></div><button id="pipCheckBtn" class="btn small">Revisar segundo plano y móvil bloqueado</button></div>
+    <div class="card" id="diagCard"><div class="row between"><div><strong>Informe de la música con el móvil bloqueado</strong><p class="hint">Si al bloquear deja de sonar, toca "Enviar informe" justo después y mándamelo: dice qué ha cortado la música.</p><p id="diagState" class="hint"></p></div></div><div class="row"><button id="diagSend" class="btn primary">Enviar informe</button><button id="diagClear" class="btn">Borrar informe</button></div></div>
     <div id="batteryCard" class="card" hidden><div class="row between"><div><strong>Música con la pantalla apagada</strong><p id="batteryState" class="hint"></p></div><button id="batteryBtn" class="btn primary">Activar</button></div></div>
     <div class="card" id="btnStyleCard">
       <h3>Botones de reproducción</h3>
@@ -732,6 +733,7 @@
   <p class="hint">Para que RITMO se quede en una ventana pequeña al cambiar de app y siga sonando con el móvil bloqueado, el móvil tiene que dejarlo. Revisa estas dos cosas:</p>
   <div class="card"><strong>1. Ventana flotante (imagen en imagen)</strong><p class="hint pip-state"></p><button class="btn primary pip-fix" hidden>Abrir el ajuste y activarla</button></div>
   <div class="card"><strong>2. Batería</strong><p class="hint bat-state"></p><button class="btn primary bat-fix" hidden>Quitar el límite de batería</button></div>
+  <div class="card"><strong>3. Actividad en segundo plano</strong><p class="hint bgr-state"></p><button class="btn primary bgr-fix" hidden>Abrir los ajustes de RITMO</button><p class="hint bgr-help" hidden>En la ficha de RITMO entra en Batería y elige "Sin restricciones" (o "Permitir actividad en segundo plano"). En algunos móviles también hay que activar "Inicio automático".</p></div>
   <p id="bgCheckOk" class="hint ok-note" hidden>Todo listo. Pon una canción y pulsa Inicio o cambia de app: se quedará en pequeño.</p>
   <p class="hint">Las canciones de YouTube solo siguen en la ventana pequeña: con el móvil bloqueado YouTube no deja oírlas, y RITMO cambia a la misma canción de una fuente libre si la encuentra.</p>
   <div class="row wrap"><button id="bgCheckClose" class="btn primary">Cerrar</button><button id="bgCheckNever" class="btn small">No volver a avisar</button></div>

@@ -84,6 +84,17 @@ let audio = $('#audio');
 // Oyentes del reproductor: se guardan para pasarlos al reproductor nuevo cuando hay que cambiarlo (ver freeSongFromEngine)
 const audioHooks = [];
 function onAudio(type, fn) { audioHooks.push([type, fn]); audio.addEventListener(type, fn); }
+// 3.2.1: informe de lo que pasa con la música (sobre todo al bloquear el móvil), para enviarlo desde Ajustes
+let lastWantedPause = 0;
+const DIAG_MAX = 250;
+let diagLog = (() => { try { return JSON.parse(localStorage.getItem('cm_diag') || '[]'); } catch { return []; } })();
+let diagSaveT = 0;
+function diag(ev) {
+  const d = new Date(), hh = d.toTimeString().slice(0, 8);
+  diagLog.push(`${d.toISOString().slice(5, 10)} ${hh} ${ev}`);
+  if (diagLog.length > DIAG_MAX) diagLog = diagLog.slice(-DIAG_MAX);
+  clearTimeout(diagSaveT); diagSaveT = setTimeout(() => { try { localStorage.setItem('cm_diag', JSON.stringify(diagLog)); } catch { } }, 400);
+}
 const engine = new AudioEngine(audio);
 const settings = () => ls.get('cm_settings', {});
 const spToken = () => (localStorage.getItem('sp_token') && Date.now() < +localStorage.getItem('sp_expires')) ? localStorage.getItem('sp_token') : '';
@@ -106,7 +117,7 @@ const player = {
   get duration() { return mode === 'yt' ? yt.duration : audio.duration; },
   get hasSource() { return mode === 'yt' ? !!yt.videoId : !!audio.getAttribute('src'); },
   play() { return mode === 'yt' ? yt.play() : audio.play(); },
-  pause() { if (mode === 'yt') yt.pause(); else audio.pause(); },
+  pause() { lastWantedPause = Date.now(); if (mode === 'yt') yt.pause(); else audio.pause(); },
   set volume(v) { audio.volume = v; yt.volume = v; },
 };
 const scorer = new Scorer();
@@ -947,6 +958,16 @@ async function onEnded() {
 }
 $('#playBtn').onclick = () => { if (!player.hasSource) return toast('Elige una canción'); player.paused ? player.play() : player.pause(); };
 $('#nextBtn').onclick = () => next(); $('#prevBtn').onclick = prev;
+for (const ev of ['playing', 'pause', 'waiting', 'stalled', 'ended', 'error', 'emptied']) onAudio(ev, () => diag(`audio ${ev} t=${(audio.currentTime || 0).toFixed(1)}${document.hidden ? ' (oculta)' : ''}${audio.muted ? ' silenciado' : ''} vol=${audio.volume.toFixed(2)}${engine.songNode ? ' motor=' + (engine.ctx?.state || '?') : ''}`));
+// Si el móvil para la canción al bloquear (sin que tú la pares), se vuelve a poner sola hasta 3 veces
+let autoResumes = 0;
+onAudio('pause', () => {
+  if (!document.hidden || audio.ended || mode !== 'audio' || closedByUser || Date.now() - lastWantedPause < 2000 || sleep.until && Date.now() >= sleep.until) return;
+  if (autoResumes >= 3) { diag('el móvil sigue parando la música: no reintento más'); return; }
+  autoResumes++;
+  setTimeout(() => { if (audio.paused && document.hidden && !closedByUser && Date.now() - lastWantedPause > 2000) { diag('vuelvo a poner la música (intento ' + autoResumes + ')'); audio.play().catch(e => diag('no deja volver a ponerla: ' + (e?.name || e))); } }, 900);
+});
+onAudio('playing', () => { if (!document.hidden) autoResumes = 0; });
 onAudio('play', e => handlers.onPlay(e)); onAudio('pause', e => handlers.onPause(e)); onAudio('ended', e => handlers.onEnded(e));
 onAudio('play', () => syncMedia()); onAudio('pause', () => syncMedia());
 onAudio('seeked', () => syncMedia()); onAudio('loadedmetadata', () => syncMedia());
@@ -966,7 +987,19 @@ function nativeBg() {
   if (!isNative() || window.Capacitor.getPlatform() !== 'android') return null;
   return bgPlugin ||= (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('SegundoPlano') : window.Capacitor.Plugins.SegundoPlano);
 }
+// 3.2.1: la X de la notificación (o de la isla de arriba): para la música y quita todo hasta que vuelvas a darle a Play
+let closedByUser = false;
+function closeEverything() {
+  closedByUser = true; diag('cerrar desde la notificación');
+  try { player.pause(); } catch { }
+  try { if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = 'none'; navigator.mediaSession.metadata = null; } } catch { }
+  nativeBg()?.detener?.().catch(() => { });
+  if (pipActive) setPip(false);
+}
 function mediaAction(a, pos) {
+  diag('acción ' + a);
+  if (a === 'cerrar') return closeEverything();
+  if (a === 'pause') lastWantedPause = Date.now();
   // Con el móvil bloqueado, "Reproducir" en una de YouTube pasa a una versión que sí suene
   if (a === 'play' && player.paused && player.hasSource) { if (mode === 'yt' && isLocked()) { ytLastPlayingAt = Date.now(); keepPlayingLocked(); } else player.play(); }
   if (a === 'pause' && !player.paused) player.pause();
@@ -993,6 +1026,8 @@ function syncMedia() {
   const bg = nativeBg();
   const artistLine = (lockLyr() && lockLine) ? lockLine : (t.artist || '');
   if (lockLine && 'mediaSession' in navigator) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: artistLine, artwork: [{ src: artOf(t) }] }); } catch {} }
+  if (playing) closedByUser = false;
+  if (closedByUser) return;
   if (bg && typeof bg.actualizar === 'function') bg.actualizar({ titulo: t.title, artista: artistLine, caratula: artOf(t), sonando: playing, posicion: pos, duracion: dur, pipAuto: pipAuto() }).catch(() => {});
 }
 if ('mediaSession' in navigator) {
@@ -1049,10 +1084,12 @@ function freeSongFromEngine(why = '') {
   try { old.removeAttribute('src'); old.load(); } catch { }
   applyVol();
   if (wasPlaying) el.play().catch(() => { });
-  window.__cmFreed = (window.__cmFreed || 0) + 1; window.__cmFreedWhy = why;
+  window.__cmFreed = (window.__cmFreed || 0) + 1; window.__cmFreedWhy = why; diag('canción pasada a reproductor normal: ' + why);
   return true;
 }
 document.addEventListener('visibilitychange', () => {
+  diag(`${document.hidden ? 'app oculta / móvil bloqueado' : 'app visible'} modo=${mode} ${player.paused ? 'en pausa' : 'sonando'} t=${(player.currentTime || 0).toFixed(1)}${engine.songNode ? ' motor=' + (engine.ctx?.state || '?') : ''} patrick=${typeof wake !== 'undefined' && wake.on ? (wake.paused ? 'pausado' : 'oyendo') : 'no'}`);
+  if (!document.hidden) autoResumes = 0;
   if (document.hidden) { freeSongFromEngine('oculta'); return; }
   // Al volver: si el motor sigue dormido, la canción no puede seguir conectada a él
   if (engine.songNode && engine.ctx && engine.ctx.state !== 'running') freeSongFromEngine('motor dormido');
@@ -1897,7 +1934,7 @@ const BK_FILE = 'copia-cantamusica.json';
 const BK_PREFS = ['cm_premium', 'cm_mylyrics', 'cm_ui', 'cm_follow', 'cm_stats', 'cm_gifts', 'cm_vol', 'cm_covermove', 'cm_profile', 'cm_look', 'cm_buttons', 'cm_thumb', 'cm_lang', 'cm_bg', 'cm_quality', 'cm_eq', 'cm_xfade', 'cm_songnotify', 'cm_pipauto', 'cm_fullonly', 'cm_savewhere', 'cm_best', 'cm_icon', 'cm_history', 'cm_streak', 'cm_chips', 'cm_rank', 'cm_npstyle', 'cm_coveranim', 'cm_startview', 'cm_keepon', 'cm_locklyr', 'cm_preset'];
 // 3.2: la copia lleva todo el progreso y los ajustes de la app (todas las claves cm_), no solo una lista fija.
 // Se dejan fuera las que ya van aparte (listas, descargas, carátulas) y las que solo valen en este móvil.
-const BK_SKIP = new Set(['cm_playlists_v1', 'cm_downloads', 'cm_recordings', 'cm_art', 'cm_autobk_copy', 'cm_autobk_at', 'cm_restore_seen', 'cm_bkwhere', 'cm_battery_asked']);
+const BK_SKIP = new Set(['cm_diag', 'cm_playlists_v1', 'cm_downloads', 'cm_recordings', 'cm_art', 'cm_autobk_copy', 'cm_autobk_at', 'cm_restore_seen', 'cm_bkwhere', 'cm_battery_asked']);
 const bkPrefOk = k => typeof k === 'string' && k.startsWith('cm_') && !BK_SKIP.has(k);
 function bkPrefKeys() { const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (bkPrefOk(k)) out.push(k); } return out.sort(); }
 const autoBkOn = () => ls.get('cm_autobk', true);
@@ -2558,7 +2595,8 @@ async function bgStatus() {
   let pip = { disponible: false, permitido: false }, bat = { libre: true };
   try { pip = await sp.estadoPip(); } catch {}
   try { bat = await sp.estadoBateria(); } catch {}
-  return { pip, bat };
+  let sp2 = null; try { sp2 = await sp.estadoSegundoPlano?.(); } catch {}
+  return { pip, bat, restr: !!sp2?.restringido, extra: sp2 };
 }
 async function paintBgCheck() {
   const st = await bgStatus(); if (!st) { $('#pipCard') && ($('#pipCard').hidden = true); return st; }
@@ -2567,18 +2605,48 @@ async function paintBgCheck() {
   for (const el of document.querySelectorAll('.bat-state')) el.textContent = st.bat.libre ? 'Sin límites: la música sigue con el móvil bloqueado.' : 'Limitada: el móvil puede cortar la música al bloquearlo.';
   for (const b of document.querySelectorAll('.pip-fix')) b.hidden = pipOk;
   for (const b of document.querySelectorAll('.bat-fix')) b.hidden = !!st.bat.libre;
+  for (const el of document.querySelectorAll('.bgr-state')) el.textContent = st.restr ? 'Restringida: el móvil para RITMO al bloquearlo. Hay que permitirla.' : 'Permitida.';
+  for (const b of document.querySelectorAll('.bgr-fix')) b.hidden = !st.restr;
+  for (const b of document.querySelectorAll('.bgr-help')) b.hidden = !st.restr;
   $('#pipCard').hidden = false;
-  $('#bgCheckOk').hidden = !(pipOk && st.bat.libre);
+  $('#bgCheckOk').hidden = !(pipOk && st.bat.libre && !st.restr);
   return st;
 }
 async function openBgCheck(force) {
   const st = await paintBgCheck(); if (!st) return;
-  if (force || !(st.pip.permitido || !st.pip.disponible) || !st.bat.libre) { if (!$('#bgCheckDlg').open) $('#bgCheckDlg').showModal(); }
+  if (force || !(st.pip.permitido || !st.pip.disponible) || !st.bat.libre || st.restr) { if (!$('#bgCheckDlg').open) $('#bgCheckDlg').showModal(); }
 }
 for (const b of document.querySelectorAll('.pip-fix')) b.onclick = async () => { try { await spPlugin().abrirAjustePip(); toast('Activa "Permitir imagen en imagen" y vuelve a RITMO'); } catch (e) { toast(e.message); } };
 for (const b of document.querySelectorAll('.bat-fix')) b.onclick = async () => { try { await spPlugin().pedirSinAhorroBateria(); } catch (e) { toast(e.message); } setTimeout(paintBgCheck, 4000); };
+for (const b of document.querySelectorAll('.bgr-fix')) b.onclick = async () => { try { await spPlugin().abrirAjustesApp(); toast('Batería > Sin restricciones, y vuelve a RITMO'); } catch (e) { toast(e.message); } setTimeout(paintBgCheck, 4000); };
 $('#bgCheckClose').onclick = () => $('#bgCheckDlg').close();
 $('#pipCheckBtn').onclick = () => openBgCheck(true);
+async function diagReport() {
+  const st = await bgStatus().catch(() => null), x = st?.extra || {};
+  const head = [
+    'Informe de RITMO ' + (window.__cmVersion || ''), new Date().toString(),
+    'Móvil: ' + (x.fabricante || navigator.userAgent), x.android ? 'Android ' + x.android : '',
+    st ? `Batería sin límite: ${st.bat.libre ? 'sí' : 'NO'} · Actividad en segundo plano: ${st.restr ? 'RESTRINGIDA' : 'permitida'} · Ahorro de energía: ${x.ahorroEnergia ? 'ACTIVADO' : 'no'} · Notificaciones: ${x.notificaciones === false ? 'NO' : 'sí'} · Servicio de música: ${x.servicio ? 'en marcha' : 'parado'} · Ventana flotante: ${st.pip.permitido ? 'permitida' : 'no'}` : 'Navegador (no es la app de Android)',
+    `Patrick: ${wakeWanted() ? 'activado' : 'apagado'} · Modo: ${mode} · ${player.paused ? 'en pausa' : 'sonando'}`,
+    '', 'Lo último que ha pasado:'
+  ].filter(Boolean);
+  return head.concat(diagLog.slice(-120)).join('\n');
+}
+function paintDiag() { const n = diagLog.length; $('#diagState').textContent = n ? `${n} ${tr('cosas anotadas')} · ${tr('la última')}: ${diagLog[n - 1].slice(6)}` : tr('Todavía no hay nada anotado'); }
+$('#diagSend').onclick = async () => {
+  const text = await diagReport(); window.__lastDiag = text;
+  const saver = nativeSaver();
+  try {
+    if (saver?.enviarCopia) { await saver.enviarCopia({ texto: text, nombre: 'informe-ritmo.txt', asunto: 'Informe de RITMO', mensaje: text.slice(0, 3000) }); return; }
+    if (navigator.share) { try { await navigator.share({ title: 'Informe de RITMO', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    await navigator.clipboard?.writeText(text); toast('Informe copiado: pégalo en el chat');
+  } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
+};
+$('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
+window.__cmVersion = '3.2.1';
+paintDiag();
+setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
+window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
 paintBgCheck();
 // La primera vez que suena algo, si el móvil tiene bloqueada la ventana flotante o limita la batería, se dice cómo arreglarlo
 // 3.1.2: el aviso sale cada vez que abres la app y pones música mientras el móvil siga limitando la batería
@@ -4098,7 +4166,7 @@ applyCoversMove();
     else show(['home', 'search', 'playlists', 'downloads', 'karaoke', 'dj'].includes(sv) ? sv : 'home');
   }
 }
-window.__cm = { applyUi, renderTops, renderFollows, get follows() { return follows; }, openWrap, get stats() { return statsSt; }, set stats(v) { statsSt = v; }, fuseNow, renderFuse, giveGift, openSongQr, openBlend, setVol, get volLevel() { return volLevel; }, songFromLink, renderIrr, renderGenres, get giftCfg() { return giftCfg; }, renderStats, renderLibrary, renderForYou, get profile() { return profile; }, get homeFilter() { return homeFilter; }, get history() { return listenHist; }, get streak() { return streak; }, get chips() { return chipsSt; }, playNext, startRadio, openCode, applyCode, playPad, applyPreset, get npStyle() { return npStyle; }, renderHome, homeData, trackListen, updateKeepOn, writeAutoBackup, scheduleAutoBackup, get lookCfg() { return lookCfg; }, openLook, askName, mixer, openMixer, get pbCfg() { return pbCfg; }, applyButtons, songButtons, pHandle, shareSong, songLink, notifySong, goShortcut, setLang, get books() { return books; }, applyBackground, get bgCfg() { return bgCfg; }, syncMedia, setPip, get pipActive() { return pipActive; }, get playlists() { return playlists; }, get games() { return games; }, openNowPlaying, quality, xfade, get crossing() { return crossing; }, eqState: () => eqState, get downloads() { return downloads; }, player, get queue() { return queue; }, get qi() { return qi; }, next, prev, setSleep, sleep, get battle() { return battle; }, get lyricLines() { return lyricLines; }, scorer, engine, playQueue, show };
+window.__cm = { mediaAction, applyUi, renderTops, renderFollows, get follows() { return follows; }, openWrap, get stats() { return statsSt; }, set stats(v) { statsSt = v; }, fuseNow, renderFuse, giveGift, openSongQr, openBlend, setVol, get volLevel() { return volLevel; }, songFromLink, renderIrr, renderGenres, get giftCfg() { return giftCfg; }, renderStats, renderLibrary, renderForYou, get profile() { return profile; }, get homeFilter() { return homeFilter; }, get history() { return listenHist; }, get streak() { return streak; }, get chips() { return chipsSt; }, playNext, startRadio, openCode, applyCode, playPad, applyPreset, get npStyle() { return npStyle; }, renderHome, homeData, trackListen, updateKeepOn, writeAutoBackup, scheduleAutoBackup, get lookCfg() { return lookCfg; }, openLook, askName, mixer, openMixer, get pbCfg() { return pbCfg; }, applyButtons, songButtons, pHandle, shareSong, songLink, notifySong, goShortcut, setLang, get books() { return books; }, applyBackground, get bgCfg() { return bgCfg; }, syncMedia, setPip, get pipActive() { return pipActive; }, get playlists() { return playlists; }, get games() { return games; }, openNowPlaying, quality, xfade, get crossing() { return crossing; }, eqState: () => eqState, get downloads() { return downloads; }, player, get queue() { return queue; }, get qi() { return qi; }, next, prev, setSleep, sleep, get battle() { return battle; }, get lyricLines() { return lyricLines; }, scorer, engine, playQueue, show };
 
 $('#onlyDl').checked = ls.get('cm_onlydl', false);
 $('#onlyDl').onchange = e => { ls.set('cm_onlydl', e.target.checked); if ($('#q').value.trim()) $('#searchForm').requestSubmit(); };
