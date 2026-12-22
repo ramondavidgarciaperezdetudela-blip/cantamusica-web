@@ -112,3 +112,24 @@ export function readID3(buf) {
   }
   return out;
 }
+
+// ---------- 3.3: más formatos para llevarte las listas a otras apps ----------
+const xmlEsc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// XSPF: lo abren VLC, Rhythmbox, Clementine, Strawberry...
+export function playlistToXSPF(p) {
+  const tr = p.tracks.map(t => `    <track>${t.title ? `<title>${xmlEsc(t.title)}</title>` : ''}${t.artist ? `<creator>${xmlEsc(t.artist)}</creator>` : ''}${t.album ? `<album>${xmlEsc(t.album)}</album>` : ''}${t.duration ? `<duration>${Math.round(t.duration * 1000)}</duration>` : ''}${t.videoId ? `<location>https://www.youtube.com/watch?v=${t.videoId}</location>` : t.stream ? `<location>${xmlEsc(t.stream)}</location>` : ''}</track>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<playlist version="1" xmlns="http://xspf.org/ns/0/">\n  <title>${xmlEsc(p.name)}</title>\n  <trackList>\n${tr.join('\n')}\n  </trackList>\n</playlist>\n`;
+}
+// Todas las listas en un solo CSV con la columna "Playlist name": TuneMyMusic y Soundiiz las separan solas
+export function playlistsToCSV(pls) {
+  const cell = v => /[",;\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? '');
+  const rows = [['Playlist name', 'Track name', 'Artist name', 'Album', 'Duration (s)']];
+  for (const p of pls) for (const t of p.tracks) rows.push([p.name, t.title, t.artist, t.album || '', t.duration || '']);
+  return rows.map(r => r.map(cell).join(',')).join('\n') + '\n';
+}
+// YouTube deja abrir una lista sin cuenta con hasta 50 vídeos: luego se guarda con "Guardar" en la app de YouTube
+export function youTubeListUrls(p, max = 50) {
+  const ids = p.tracks.map(t => t.videoId).filter(Boolean);
+  const out = []; for (let i = 0; i < ids.length; i += max) out.push('https://www.youtube.com/watch_videos?video_ids=' + ids.slice(i, i + max).join(','));
+  return out;
+}

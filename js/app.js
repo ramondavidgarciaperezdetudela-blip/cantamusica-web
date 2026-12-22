@@ -1,15 +1,15 @@
 import { isMp3Blob, toMp3 } from './mp3.js';
-import { hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks } from './sources.js';
+import { ytItem, hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks } from './sources.js';
 import { Games } from './games.js';
 import { Mixer } from './mixer.js';
 import { topTracks, popularArtists, featuredReleases, artistTop, artistReleases, findArtist, songRadio, liveStations, addHistory, monthStats, touchStreak, streakAlive, dayKey, award, levelOf, playerCode, readPlayerCode, rankTable, encodeLists, decodeLists, mergeLists, dzTrack, addStat, addListenTime, statsFromHistory, summary, periods, monthKey, irresistible, GIFT_EVERY, daysToGift, giftReached, giftFor, genres, genreTop, blendTastes, topAlbums, topPlaylists, playlistTracks, suggestFollows, topPodcasts, searchPodcasts, podcastEpisodes, STREAK_PRIZE_EVERY, PRIZE_PREMIUM_DAYS, PRIZE_CHIPS, CHIPS_FOR_PREMIUM, CHIPS_PREMIUM_DAYS, PROMO_DAYS, streakPrizesDue, daysToPrize, addPremium, premiumOn, premiumDaysLeft, makePromoCode, readPromoCode } from './home.js';
 import { parseEpub, parseTxt, searchFreeBooks } from './books.js';
 import { parseCommand, askAI, splitSongs, wikiTopic, wikiAnswer, smallTalk } from './patryck.js';
 import { YTPlayer } from './ytplayer.js';
-import { playlistToCSV, playlistToTXT, playlistToM3U, parseM3U, buildBackup, mergeBackup, readID3 } from './library.js';
+import { playlistToXSPF, playlistsToCSV, youTubeListUrls, playlistToCSV, playlistToTXT, playlistToM3U, parseM3U, buildBackup, mergeBackup, readID3 } from './library.js';
 import { Battle, RelayBattle, challengeLink, decodeChallenge, encodeChallenge } from './battle.js';
 import { parseLRC, activeLineIndex, approxLRC, lineProgress } from './lrc.js';
-import { parseTextList, parseCSV, importYouTube, importSpotify, spotifyLogin, spotifyHandleRedirect, splitArtistTitle, importFromLink, detectMusicLink } from './importers.js';
+import { parsePlaylistFile, parseTextList, parseCSV, importYouTube, importSpotify, spotifyLogin, spotifyHandleRedirect, splitArtistTitle, importFromLink, detectMusicLink } from './importers.js';
 import { store, audioDB } from './db.js';
 import { LANGS, tr, setLang, getLang } from './i18n.js';
 import { AudioEngine, Scorer, EQ_PRESETS, EQ_BANDS, lineVerdict } from './karaoke.js';
@@ -495,10 +495,46 @@ $('#exportDlg').onclick = async e => {
   if (kind === 'csv') await saveBlob(new Blob([playlistToCSV(p)], { type: 'text/csv' }), safeName(p.name) + '.csv');
   if (kind === 'm3u') await saveBlob(new Blob([playlistToM3U(p)], { type: 'audio/x-mpegurl' }), safeName(p.name) + '.m3u');
   if (kind === 'txt') await saveBlob(new Blob([playlistToTXT(p)], { type: 'text/plain' }), safeName(p.name) + '.txt');
+  if (kind === 'xspf') await saveBlob(new Blob([playlistToXSPF(p)], { type: 'application/xspf+xml' }), safeName(p.name) + '.xspf');
+  if (kind === 'yt') openInYouTube(p);
+  if (kind === 'transfer') await transferToApps([p]);
   if (kind === 'backup') await exportBackup([p], true);
   if (kind === 'dl') await downloadPlaylist(p);
   if (kind === 'share') $('#devSharePl').click();
 };
+// 3.3: llevar listas a otras apps de música
+function openInYouTube(p) {
+  const urls = youTubeListUrls(p);
+  if (!urls.length) { $('#exStatus').textContent = tr('Ninguna canción de esta lista viene de YouTube. Usa "Pasar a Spotify, Apple Music, Amazon..." y elige YouTube Music.'); return; }
+  window.__ytExport = urls;
+  window.open(urls[0], '_blank');
+  $('#exStatus').textContent = (urls.length > 1 ? `${tr('YouTube abre hasta 50 canciones cada vez: esta lista va en')} ${urls.length} ${tr('partes')}. ` : '') + tr('En YouTube toca "Guardar" o "Guardar lista" para tenerla en tu cuenta.');
+}
+async function transferToApps(pls) {
+  const many = pls.length > 1;
+  const csv = many ? playlistsToCSV(pls) : playlistToCSV(pls[0]);
+  await saveBlob(new Blob([csv], { type: 'text/csv' }), many ? `Mis listas RITMO ${new Date().toISOString().slice(0, 10)}.csv` : safeName(pls[0].name) + '.csv');
+  window.__transferCsv = csv;
+  const msg = tr('Ya tienes el CSV en Descargas. Ahora se abre TuneMyMusic (gratis, sin instalar nada): elige "Subir archivo", sube ese CSV y elige la app de destino (Spotify, Apple Music, Amazon Music, YouTube Music, Deezer o Tidal). Esas apps no dejan meter listas desde otra app sin su permiso, por eso hace falta este paso.');
+  if ($('#exStatus')) $('#exStatus').textContent = msg;
+  toast(tr('CSV guardado. Súbelo en TuneMyMusic'));
+  setTimeout(() => window.open('https://www.tunemymusic.com/es/transfer', '_blank'), 700);
+  return msg;
+}
+$('#plExportAll')?.addEventListener('click', async () => {
+  const pls = playlists.filter(p => p.tracks.length);
+  if (!pls.length) return toast('Todavía no tienes listas con canciones');
+  $('#exportAllDlg').showModal(); $('#exAllCount').textContent = `${pls.length} ${tr('listas')}, ${pls.reduce((n, p) => n + p.tracks.length, 0)} ${tr('canciones')}`;
+});
+$('#exportAllDlg')?.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-exall]'); if (!b) return;
+  const pls = playlists.filter(p => p.tracks.length), k = b.dataset.exall;
+  if (k === 'transfer') { $('#exAllStatus').textContent = await transferToApps(pls); }
+  if (k === 'csv') { await saveBlob(new Blob([playlistsToCSV(pls)], { type: 'text/csv' }), `Mis listas RITMO ${new Date().toISOString().slice(0, 10)}.csv`); $('#exAllStatus').textContent = tr('CSV con todas tus listas guardado en Descargas.'); }
+  if (k === 'backup') await exportBackup(pls, false);
+});
+window.__cmExport = { openInYouTube, transferToApps }; window.__cmOpenPl = id => openPlaylist(id);
+$('#plImportGo')?.addEventListener('click', () => show('import'));
 async function downloadPlaylist(p) {
   const todo = p.tracks.filter(t => (t.downloadable || t.local) && !t.missing && !downloads.some(d => d.id === t.id));
   let ok = 0;
@@ -528,13 +564,20 @@ $('#addDlg').onclose = () => {
 };
 
 // ---------- Importación ----------
-async function runImport(name, items) {
-  if (!items.length) return toast('No encontré canciones en lo que has pegado');
+async function runImport(name, items, quiet = false) {
+  if (!items.length) { if (!quiet) toast('No encontré canciones en lo que has pegado'); return null; }
   $('#impProgress').hidden = false;
   const out = new Array(items.length); let done = 0, found = 0, next = 0;
   const worker = async () => {
     while (next < items.length) {
       const i = next++; const want = items[i];
+      // 3.3: listas de YouTube por archivo (Google Takeout) traen el vídeo exacto: se usa tal cual
+      if (want.videoId) {
+        let info = null; if (!want.title) { try { info = await linkIO.json('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + want.videoId)); } catch { } }
+        out[i] = ytItem(want.videoId, want.title || info?.title || 'Vídeo de YouTube', want.artist || info?.author_name || '');
+        found++; done++; $('#impBar').value = (done / items.length) * 100; $('#impMsg').textContent = `${done} de ${items.length} revisadas, ${found} encontradas`;
+        continue;
+      }
       const m = await matchTrack(want, fetch, srcOpts());
       out[i] = m ? { ...m } : { id: 'missing:' + uid(), title: want.title, artist: want.artist, missing: true };
       if (!out[i].artwork) { const c = await findCover(want); if (c) Object.assign(out[i], c); }
@@ -546,9 +589,26 @@ async function runImport(name, items) {
   await Promise.all([worker(), worker(), worker()]);
   const p = createPlaylist(name, out);
   $('#impMsg').textContent = `Listo: ${found} de ${items.length} canciones con fuente legal. Las demás quedan en la lista para cantarlas con letra.`;
+  if (quiet) return { p, found, total: items.length };
   toast('Playlist importada'); show('playlists'); openPlaylist(p.id);
   setTimeout(() => { $('#impProgress').hidden = true; }, 4000);
+  return { p, found, total: items.length };
 }
+// 3.3: un archivo puede traer varias listas (Spotify "Descargar tus datos", iTunes/Apple Music XML)
+async function importFileText(fileName, txt, forcedName = '') {
+  const ext = fileName.toLowerCase().split('.').pop();
+  if (ext === 'cantamusica' || (ext === 'json' && /cantamusica-backup|"playlists"\s*:\s*\[\s*\{\s*"id"/.test(txt))) { try { await importBackup(txt); show('playlists'); } catch { toast('Ese archivo no es una copia de RITMO'); } return; }
+  let lists = (ext === 'm3u' || ext === 'm3u8' || /^#EXTM3U/.test(txt)) ? [{ name: fileName.replace(/\.\w+$/, ''), items: parseM3U(txt) }] : parsePlaylistFile(fileName, txt);
+  if (!lists || !lists.length || !lists.some(l => l.items.length)) return toast('No encontré canciones en ese archivo');
+  lists = lists.filter(l => l.items.length);
+  if (lists.length === 1) return runImport(forcedName || lists[0].name || 'Importada', lists[0].items);
+  if (!confirm(`${tr('Este archivo trae')} ${lists.length} ${tr('listas')}: ${lists.slice(0, 6).map(l => l.name).join(', ')}${lists.length > 6 ? '...' : ''}. ${tr('¿Las importo todas?')}`)) return;
+  let made = 0;
+  for (const [k, l] of lists.entries()) { $('#impMsg').textContent = `${tr('Lista')} ${k + 1} ${tr('de')} ${lists.length}: ${l.name}`; if (await runImport(l.name, l.items, true)) made++; }
+  toast(`${made} ${tr('listas importadas')}`); show('playlists'); renderPlaylists();
+  setTimeout(() => { $('#impProgress').hidden = true; }, 4000);
+}
+window.__cmImportFile = importFileText;
 $('#impTextBtn').onclick = () => {
   const txt = $('#impText').value;
   const items = /[,;\t]/.test(txt.split('\n')[0]) && /title|track|titulo|título|name|nombre/i.test(txt.split('\n')[0]) ? parseCSV(txt) : parseTextList(txt);
@@ -556,11 +616,22 @@ $('#impTextBtn').onclick = () => {
 };
 $('#impFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  const txt = await f.text(); const ext = f.name.toLowerCase().split('.').pop();
-  e.target.value = '';
-  if (ext === 'cantamusica' || ext === 'json') { try { await importBackup(txt); show('playlists'); } catch (err) { toast('Ese archivo no es una copia de RITMO'); } return; }
-  const items = ext === 'csv' ? parseCSV(txt) : (ext === 'm3u' || ext === 'm3u8') ? parseM3U(txt) : parseTextList(txt);
-  runImport($('#impName').value.trim() || f.name.replace(/\.\w+$/, ''), items);
+  const txt = await f.text(); e.target.value = '';
+  importFileText(f.name, txt, $('#impName').value.trim());
+};
+// Guía por app: cómo sacar la lista de cada una
+$('#impGuide')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-app]'); if (!b) return;
+  document.querySelectorAll('#impGuide [data-app]').forEach(x => x.classList.toggle('on', x === b));
+  $('#impGuideTxt').textContent = IMPORT_HOWTO[b.dataset.app] || '';
+});
+const IMPORT_HOWTO = {
+  spotify: 'Con enlace: en Spotify abre la lista, toca los tres puntos > Compartir > Copiar enlace y pégalo arriba. Con archivo: en spotify.com > Cuenta > Privacidad > "Descargar tus datos" te mandan Playlist1.json con todas tus listas; súbelo abajo y se importan todas a la vez.',
+  youtube: 'Con enlace: en YouTube o YouTube Music abre la lista > Compartir > Copiar enlace y pégalo arriba (la lista tiene que ser pública u oculta, no privada). Con archivo: en takeout.google.com elige "YouTube y YouTube Music" > listas de reproducción; cada lista viene en un CSV que puedes subir abajo.',
+  apple: 'Con enlace: en Apple Music abre la lista > Compartir > Copiar enlace y pégalo arriba. Con archivo: en iTunes o Música del ordenador, Archivo > Biblioteca > Exportar lista (formato XML) y súbelo abajo.',
+  amazon: 'Amazon Music no deja leer sus listas desde fuera. Pásala primero a un CSV con tunemymusic.com (gratis, sin instalar nada) y súbelo abajo.',
+  deezer: 'En Deezer abre la lista > Compartir > Copiar enlace y pégalo arriba.',
+  otras: 'Tidal, SoundCloud y otras: copia el enlace de la lista y pégalo arriba. Si no la lee, expórtala con tunemymusic.com o soundiiz.com a CSV. También valen M3U, PLS y XSPF de VLC, Winamp o cualquier reproductor, y texto con una canción por línea: "Artista - Título".',
 };
 // ----- 3.1: pegar el enlace de una playlist de cualquier app (Spotify, YouTube, Deezer, Apple Music...) -----
 const linkIO = {
@@ -2643,7 +2714,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.2.1';
+window.__cmVersion = '3.3';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -3661,6 +3732,7 @@ $('#langSel').onchange = e => { ls.set('cm_lang', setLang(e.target.value)); toas
 // ---------- Accesos rápidos (icono de Android y barra de tareas de Windows) ----------
 function goShortcut(seccion) {
   if (!seccion) return;
+  if (seccion.startsWith('importarArchivo:')) { const rest = seccion.slice(16), nl = rest.indexOf('\n'); show('import'); toast('Archivo recibido: importando'); setTimeout(() => importFileText(rest.slice(0, nl), rest.slice(nl + 1)), 400); return; }
   if (seccion.startsWith('importar:')) { const t = seccion.slice(9); show('import'); $('#linkUrl').value = (t.match(/https?:\/\/\S+/) || [t])[0]; toast('Enlace recibido: importando la lista'); setTimeout(() => importLink(t), 400); return; }
   if (seccion === 'buscar') { show('search'); setTimeout(() => $('#q')?.focus(), 80); }
   else if (seccion === 'descargadas') show('downloads');

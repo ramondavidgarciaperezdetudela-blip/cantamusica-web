@@ -141,6 +141,7 @@
       <h2 class="lib-title">Tu biblioteca</h2>
       <div id="libChips" class="chips pill-chips"><button type="button" class="chip on" data-lf="all">Todo</button><button type="button" class="chip" data-lf="fav">Favoritas</button><button type="button" class="chip" data-lf="pl">Playlists</button><button type="button" class="chip" data-lf="dl">Descargas</button></div>
       <ul id="libSongs" class="tracks compact"></ul>
+      <div class="row wrap lib-io"><button id="plImportGo" class="btn">Importar listas de otras apps</button><button id="plExportAll" class="btn">Exportar todas mis listas</button></div>
       <button id="mixOpen" class="btn primary mix-open"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 3h2v7H4V3zm0 11h2v7H4v-7zM2 10h6v2H2v-2zm9-7h2v3h-2V3zm0 7h2v11h-2V10zM9 6h6v2H9V6zm9-3h2v11h-2V3zm0 15h2v3h-2v-3zm-2-4h6v2h-6v-2z"/></svg><span>Mezclador: haz tu mix</span></button>
       <div class="row between lib-fav"><h2>Mis favoritas</h2><button id="newFavBtn" class="btn">Nuevo apartado</button></div>
       <ul id="favLists" class="cards lib-fav"></ul>
@@ -180,6 +181,11 @@
   <!-- Importar -->
   <section id="view-import" class="view">
     <h2>Importar playlists</h2>
+    <div class="card imp-guide-card">
+      <h3>¿De qué app es tu lista?</h3>
+      <div id="impGuide" class="chips pill-chips"><button type="button" class="chip" data-app="spotify">Spotify</button><button type="button" class="chip" data-app="youtube">YouTube</button><button type="button" class="chip" data-app="apple">Apple Music</button><button type="button" class="chip" data-app="amazon">Amazon Music</button><button type="button" class="chip" data-app="deezer">Deezer</button><button type="button" class="chip" data-app="otras">Otras</button></div>
+      <p id="impGuideTxt" class="hint">Toca la app y te digo cómo sacar la lista: con su enlace (lo más fácil) o con un archivo.</p>
+    </div>
     <div class="card link-card">
       <h3>Pegar el enlace de una playlist</h3>
       <p class="hint">De cualquier app de música: Spotify, YouTube, YouTube Music, Deezer, Apple Music, Amazon Music, Tidal o SoundCloud. En la otra app toca Compartir > Copiar enlace y pégalo aquí. RITMO lee los títulos y busca cada canción en fuentes legales.</p>
@@ -194,9 +200,10 @@
       <input id="impName" placeholder="Nombre de la playlist importada" aria-label="Nombre de la playlist importada">
       <textarea id="impText" rows="6" placeholder="Queen - Bohemian Rhapsody&#10;Rosalía - Despechá&#10;Estopa - Como Camarón"></textarea>
       <div class="row">
-        <label class="btn file">Subir archivo (CSV, M3U, TXT o copia)<input id="impFile" type="file" accept=".csv,.txt,.m3u,.m3u8,.json,.cantamusica,text/csv,text/plain" hidden></label>
+        <label class="btn file">Subir archivo<input id="impFile" type="file" accept=".csv,.tsv,.txt,.m3u,.m3u8,.pls,.xspf,.xml,.json,.cantamusica,text/csv,text/plain,application/json,text/xml" hidden></label>
         <button id="impTextBtn" class="btn primary">Importar</button>
       </div>
+      <p class="hint">Archivos que entiende: CSV (TuneMyMusic, Soundiiz, Exportify, Google Takeout de YouTube), JSON de Spotify, XML de Apple Music o iTunes, M3U, PLS, XSPF, texto y copias de RITMO.</p>
     </div>
     <details class="card">
       <summary>Importar con enlace de YouTube o Spotify (opcional, necesita claves)</summary>
@@ -936,11 +943,25 @@
     <button class="btn primary" data-ex="dl" id="exDownloadAll">Descargar al móvil las canciones permitidas</button>
     <button class="btn" data-ex="backup">Copia para RITMO en otro dispositivo (con tu música)</button>
     <button class="btn" data-ex="share">Enviar la lista por enlace</button>
-    <button class="btn" data-ex="csv">CSV para pasarla a Spotify, Amazon o YouTube Music (con TuneMyMusic)</button>
+    <button class="btn primary" data-ex="transfer">Pasar a Spotify, Apple Music, Amazon, YouTube Music, Deezer o Tidal</button>
+    <button class="btn" data-ex="yt">Abrir en YouTube y guardarla allí</button>
+    <button class="btn" data-ex="csv">Solo el CSV (TuneMyMusic, Soundiiz, Exportify)</button>
     <button class="btn" data-ex="m3u">M3U para VLC y otros reproductores</button>
+    <button class="btn" data-ex="xspf">XSPF para VLC, Rhythmbox y Clementine</button>
     <button class="btn" data-ex="txt">Texto (Artista - Título)</button>
   </div>
   <p id="exStatus" class="hint"></p>
+  <form method="dialog"><button class="btn">Cerrar</button></form>
+</dialog>
+<dialog id="exportAllDlg">
+  <h3>Exportar todas mis listas</h3>
+  <p id="exAllCount" class="hint"></p>
+  <div class="devlist">
+    <button class="btn primary" data-exall="transfer">Pasarlas a Spotify, Apple Music, Amazon, YouTube Music, Deezer o Tidal</button>
+    <button class="btn" data-exall="csv">Un CSV con todas (TuneMyMusic y Soundiiz las separan solas)</button>
+    <button class="btn" data-exall="backup">Copia para RITMO en otro móvil</button>
+  </div>
+  <p id="exAllStatus" class="hint"></p>
   <form method="dialog"><button class="btn">Cerrar</button></form>
 </dialog>
 <dialog id="openDlg">

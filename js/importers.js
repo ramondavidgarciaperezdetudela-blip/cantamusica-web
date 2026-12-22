@@ -234,3 +234,69 @@ export async function importFromLink(input, io) {
   } catch (e) { if (e.user) throw e; if (e.cors) throw e; }
   throw new Error(`No he podido leer la lista de ${svc}. Comprueba que es pública. Si sigue sin ir, expórtala con TuneMyMusic o Soundiiz y sube el CSV aquí abajo.`);
 }
+
+// ---------- 3.3: importar archivos de listas de cualquier app ----------
+const xmlText = s => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').trim();
+const tag = (xml, t) => { const m = xml.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`, 'i')); return m ? xmlText(m[1]) : ''; };
+
+// XSPF (VLC, Rhythmbox, Clementine...)
+export function parseXSPF(text) {
+  const name = tag(text.split(/<trackList/i)[0], 'title');
+  const items = [...text.matchAll(/<track>([\s\S]*?)<\/track>/gi)].map(m => ({ title: tag(m[1], 'title'), artist: tag(m[1], 'creator'), album: tag(m[1], 'album') })).filter(t => t.title);
+  return [{ name, items }];
+}
+// PLS (Winamp y reproductores antiguos)
+export function parsePLS(text) {
+  const items = [];
+  for (const m of text.matchAll(/^Title(\d+)=(.+)$/gim)) items.push(splitArtistTitle(m[2].trim()));
+  if (!items.length) for (const m of text.matchAll(/^File\d+=(.+)$/gim)) items.push(splitArtistTitle(decodeURIComponent(m[1].split(/[\\/]/).pop()).replace(/\.\w+$/, '')));
+  return [{ name: '', items }];
+}
+// iTunes / Apple Music: Archivo > Biblioteca > Exportar biblioteca o lista (XML). Puede traer varias listas.
+export function parseITunesXML(text) {
+  const dictVal = (d, k) => { const m = d.match(new RegExp(`<key>${k}</key>\\s*<(string|integer)>([\\s\\S]*?)</\\1>`)); return m ? xmlText(m[2]) : ''; };
+  const tracks = {};
+  const tpart = text.split(/<key>Playlists<\/key>/)[0];
+  for (const m of tpart.matchAll(/<key>(\d+)<\/key>\s*<dict>([\s\S]*?)<\/dict>/g)) tracks[m[1]] = { title: dictVal(m[2], 'Name'), artist: dictVal(m[2], 'Artist'), album: dictVal(m[2], 'Album') };
+  const out = [];
+  const ppart = text.split(/<key>Playlists<\/key>/)[1] || '';
+  for (const m of ppart.matchAll(/<dict>\s*([\s\S]*?)<key>Playlist Items<\/key>\s*<array>([\s\S]*?)<\/array>/g)) {
+    const name = dictVal(m[1], 'Name');
+    if (/^(Library|Biblioteca|Music|Música|Downloaded|Descargad)/i.test(name) && /<key>(Master|Distinguished Kind)<\/key>/.test(m[1])) continue;
+    const items = [...m[2].matchAll(/<integer>(\d+)<\/integer>/g)].map(x => tracks[x[1]]).filter(t => t?.title);
+    if (items.length) out.push({ name, items });
+  }
+  if (!out.length) { const all = Object.values(tracks).filter(t => t.title); if (all.length) out.push({ name: 'iTunes', items: all }); }
+  return out;
+}
+// Spotify: "Descargar tus datos" (Playlist1.json) trae todas tus listas a la vez
+export function parseSpotifyDataJSON(data) {
+  const lists = data?.playlists || (Array.isArray(data) ? data : null);
+  if (!Array.isArray(lists)) return [];
+  return lists.map(p => ({
+    name: p.name || 'Spotify',
+    items: (p.items || p.tracks || []).map(i => { const t = i.track || i; return { title: t.trackName || t.name || t.title || '', artist: t.artistName || t.artist || (t.artists?.[0]?.name) || '', album: t.albumName || '' }; }).filter(t => t.title)
+  })).filter(p => p.items.length);
+}
+// YouTube / YouTube Music: Google Takeout da un CSV por lista con la columna "Video ID" (sin títulos)
+export function parseYouTubeTakeoutCSV(text) {
+  const rows = parseCSVRows(text); if (!rows.length) return null;
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const vi = head.findIndex(h => h === 'video id' || h === 'id del vídeo' || h === 'id del video' || h === 'videoid');
+  if (vi < 0) return null;
+  return rows.slice(1).map(r => (r[vi] || '').trim()).filter(id => /^[\w-]{11}$/.test(id)).map(videoId => ({ videoId, title: '', artist: '' }));
+}
+// Un archivo cualquiera: devuelve una o varias listas [{ name, items }]
+export function parsePlaylistFile(fileName, text) {
+  const ext = (fileName.toLowerCase().match(/\.(\w+)$/) || [])[1] || '';
+  const base = fileName.replace(/\.\w+$/, '');
+  const one = items => [{ name: base, items }];
+  const t = text.replace(/^\uFEFF/, '');
+  if (ext === 'xspf' || /<playlist[^>]+xspf/i.test(t)) return parseXSPF(t).map(p => ({ ...p, name: p.name || base }));
+  if (ext === 'pls' || /^\[playlist\]/im.test(t)) return parsePLS(t).map(p => ({ ...p, name: base }));
+  if (ext === 'xml' || /<plist/i.test(t)) return parseITunesXML(t);
+  if (ext === 'json') { try { const d = JSON.parse(t); const r = parseSpotifyDataJSON(d); if (r.length) return r; } catch { } return null; }
+  if (ext === 'm3u' || ext === 'm3u8' || /^#EXTM3U/.test(t)) return null;   // lo lee parseM3U en la app
+  if (ext === 'csv' || ext === 'tsv') { const yt = parseYouTubeTakeoutCSV(t); if (yt && yt.length) return one(yt); return one(parseCSV(t)); }
+  return one(parseTextList(t));
+}

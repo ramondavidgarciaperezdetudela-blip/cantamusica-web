@@ -921,3 +921,9 @@ dialog.name-dlg input { width: 100%; box-sizing: border-box; padding: 12px; }
 .bk-where-state{font-weight:600}
 @media (max-width:430px){.top-right .pill:empty{display:none}}
 .bk-where-dlg{max-height:86vh;overflow-y:auto}.bk-where-dlg .row{position:sticky;bottom:0}
+
+/* 3.3 importar y exportar */
+.lib-io{gap:8px;margin:6px 0 10px}.lib-io .btn{flex:1 1 160px}
+#impGuide .chip.on{background:var(--acc,#a855f7);color:#fff}
+#impGuideTxt{min-height:2.6em}
+#impGuide{flex-wrap:wrap;overflow:visible}

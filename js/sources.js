@@ -112,7 +112,7 @@ async function getJSON(url, fetchFn, ms = 7000) {
   try { const r = await fetchFn(url, ctl ? { signal: ctl.signal } : undefined); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
   finally { clearTimeout(timer); }
 }
-const ytItem = (videoId, title, channel, secs, thumb) => ({
+export const ytItem = (videoId, title, channel, secs, thumb) => ({
   id: 'yt:' + videoId, videoId, ...cleanYTTitle(title || '', channel || ''), album: '', duration: secs || 0,
   artwork: thumb || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, source: 'YouTube', full: true, downloadable: false,
 });
