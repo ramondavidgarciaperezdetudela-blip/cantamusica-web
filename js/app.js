@@ -1895,13 +1895,18 @@ applyLook();
 // ---------- Copia automática de las listas (sobrevive a desinstalar la app) ----------
 const BK_FILE = 'copia-cantamusica.json';
 const BK_PREFS = ['cm_premium', 'cm_mylyrics', 'cm_ui', 'cm_follow', 'cm_stats', 'cm_gifts', 'cm_vol', 'cm_covermove', 'cm_profile', 'cm_look', 'cm_buttons', 'cm_thumb', 'cm_lang', 'cm_bg', 'cm_quality', 'cm_eq', 'cm_xfade', 'cm_songnotify', 'cm_pipauto', 'cm_fullonly', 'cm_savewhere', 'cm_best', 'cm_icon', 'cm_history', 'cm_streak', 'cm_chips', 'cm_rank', 'cm_npstyle', 'cm_coveranim', 'cm_startview', 'cm_keepon', 'cm_locklyr', 'cm_preset'];
+// 3.2: la copia lleva todo el progreso y los ajustes de la app (todas las claves cm_), no solo una lista fija.
+// Se dejan fuera las que ya van aparte (listas, descargas, carátulas) y las que solo valen en este móvil.
+const BK_SKIP = new Set(['cm_playlists_v1', 'cm_downloads', 'cm_recordings', 'cm_art', 'cm_autobk_copy', 'cm_autobk_at', 'cm_restore_seen', 'cm_bkwhere', 'cm_battery_asked']);
+const bkPrefOk = k => typeof k === 'string' && k.startsWith('cm_') && !BK_SKIP.has(k);
+function bkPrefKeys() { const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (bkPrefOk(k)) out.push(k); } return out.sort(); }
 const autoBkOn = () => ls.get('cm_autobk', true);
 let bkTimer = null;
 function autoBackupData() {
   const art = {}; let size = 0;
   for (const [k, v] of Object.entries(customArt)) { if (size + String(v).length > 1500000) break; art[k] = v; size += String(v).length; }
   const data = buildBackup({ playlists, downloads, recordings: [], customArt: art, settings: { shuffle, repeat } });
-  data.prefs = {}; for (const k of BK_PREFS) { const v = localStorage.getItem(k); if (v != null) data.prefs[k] = v; }
+  data.prefs = {}; for (const k of bkPrefKeys()) { const v = localStorage.getItem(k); if (v != null && v.length < 400000) data.prefs[k] = v; }
   data.auto = true;
   return data;
 }
@@ -1911,15 +1916,111 @@ async function writeAutoBackup(manual) {
   await writeAccountCopy(text);
   const saver = nativeSaver();
   if (saver && typeof saver.guardarCopia === 'function') {
-    try { const r = await saver.guardarCopia({ nombre: BK_FILE, texto: text }); ls.set('cm_autobk_at', Date.now()); renderAutoBk(r?.ruta); if (manual) toast('Copia guardada en Descargas/CantaMusica'); return true; }
-    catch (e) { if (manual) toast(e.message); return false; }
+    let okDl = true, r = null;
+    try { r = await saver.guardarCopia({ nombre: BK_FILE, texto: text }); } catch (e) { okDl = false; if (manual && bkWhere().kind === 'descargas') toast(e.message); }
+    const extra = await writeChosenPlace(text, manual);
+    if (okDl || extra) { ls.set('cm_autobk_at', Date.now()); renderAutoBk(r?.ruta); }
+    if (manual && okDl && !extra) toast(bkWhere().kind === 'descargas' ? 'Copia guardada en Descargas/CantaMusica' : 'Copia guardada');
+    return okDl || extra;
   }
   // Web o iPhone: se guarda dentro del navegador y, si lo pides, se descarga el archivo
   try { localStorage.setItem('cm_autobk_copy', text); } catch {}
   ls.set('cm_autobk_at', Date.now()); renderAutoBk();
-  if (manual) await saveBlob(new Blob([text], { type: 'application/json' }), BK_FILE);
+  const extra = await writeChosenPlace(text, manual);
+  if (manual && !extra) await saveBlob(new Blob([text], { type: 'application/json' }), BK_FILE);
   return true;
 }
+
+// ---------- 3.2: elegir dónde se guarda la copia .json ----------
+const BK_PLACES = { carpeta: 'En el móvil o la tarjeta SD', drive: 'Google Drive', gmail: 'Gmail', otra: 'Otra app', descargas: 'Descargas del móvil' };
+const bkWhere = () => ls.get('cm_bkwhere', { kind: 'descargas' });
+let bkWebHandle = null;   // navegador: archivo elegido con "Guardar como" (se recuerda entre visitas)
+audioDB.get('bk:handle').then(h => { if (h) bkWebHandle = h; }).catch(() => { });
+const bkName = () => `copia-ritmo-${new Date().toISOString().slice(0, 10)}.json`;
+// Escribe la copia en el sitio elegido. Carpeta: sin preguntar. Drive, Gmail u otra app: solo al tocar "Guardar copia ahora".
+async function writeChosenPlace(text, manual) {
+  const w = bkWhere(), saver = nativeSaver();
+  try {
+    if (w.kind === 'carpeta' && w.uri && saver?.escribirSitioCopia) { await saver.escribirSitioCopia({ uri: w.uri, texto: text }); if (manual) toast(`${tr('Copia guardada en')} ${w.label}`); return true; }
+    if (w.kind === 'carpeta' && bkWebHandle?.createWritable) {
+      if (bkWebHandle.queryPermission && (await bkWebHandle.queryPermission({ mode: 'readwrite' })) !== 'granted' && !(manual && (await bkWebHandle.requestPermission({ mode: 'readwrite' })) === 'granted')) return false;
+      const ws = await bkWebHandle.createWritable(); await ws.write(text); await ws.close(); if (manual) toast(`${tr('Copia guardada en')} ${w.label}`); return true;
+    }
+    if (manual && ['drive', 'gmail', 'otra'].includes(w.kind)) { await sendBackupTo(w.kind, text); return true; }
+  } catch (e) { if (manual) toast(e?.message || 'No se pudo guardar ahí. Elige el sitio otra vez.'); }
+  return false;
+}
+const BK_APPS = { drive: 'com.google.android.apps.docs', gmail: 'com.google.android.gm' };
+async function sendBackupTo(kind, text) {
+  const saver = nativeSaver(), name = bkName();
+  window.__lastBkSend = { kind, size: text.length };
+  if (saver?.enviarCopia) { const r = await saver.enviarCopia({ texto: text, nombre: name, paquete: BK_APPS[kind] || null, asunto: 'Copia de RITMO ' + new Date().toLocaleDateString() }); return r?.app || 'menu'; }
+  if (kind === 'drive') { await shareBackupToDrive(); return 'drive'; }
+  const file = new File([text], name, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Copia de RITMO' }); return 'menu'; } catch (e) { if (e.name === 'AbortError') return 'cancelado'; } }
+  await saveBlob(new Blob([text], { type: 'application/json' }), name);
+  if (kind === 'gmail') { window.open('https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent('Copia de RITMO') + '&body=' + encodeURIComponent('Adjunta el archivo ' + name + ' que se acaba de descargar.'), '_blank'); toast('Adjunta en el correo el archivo que se acaba de descargar'); }
+  else toast('Copia descargada: súbela a la app que quieras');
+  return 'descarga';
+}
+async function chooseBkPlace(kind) {
+  const text = JSON.stringify(autoBackupData()), saver = nativeSaver();
+  window.__lastAutoBk = { size: text.length, at: Date.now(), text };
+  const msg = t => { $('#bkWhereMsg').textContent = t; };
+  try {
+    if (kind === 'carpeta') {
+      if (saver?.elegirSitioCopia) {
+        const r = await saver.elegirSitioCopia({ nombre: bkName(), texto: text });
+        ls.set('cm_bkwhere', { kind, uri: r.uri, label: `${r.sitio || 'Móvil'} > ${r.nombre || bkName()}` });
+      } else if (window.showSaveFilePicker) {
+        const h = await window.showSaveFilePicker({ suggestedName: bkName(), types: [{ description: 'Copia de RITMO', accept: { 'application/json': ['.json'] } }] });
+        const ws = await h.createWritable(); await ws.write(text); await ws.close();
+        bkWebHandle = h; audioDB.put('bk:handle', h).catch(() => { });
+        ls.set('cm_bkwhere', { kind, label: h.name });
+      } else {
+        await saveBlob(new Blob([text], { type: 'application/json' }), bkName());
+        ls.set('cm_bkwhere', { kind: 'descargas', label: 'Descargas' });
+        msg(tr('Este navegador no deja elegir carpeta: la copia se ha descargado en Descargas.'));
+        renderBkWhere(); return;
+      }
+      ls.set('cm_autobk_at', Date.now());
+      msg(`${tr('Guardada en')} ${bkWhere().label}. ${tr('Se actualizará sola cada vez que cambies algo.')}`);
+    } else if (kind === 'descargas') {
+      ls.set('cm_bkwhere', { kind });
+      await writeAutoBackup(true);
+      msg(tr('La copia se guarda en Descargas/CantaMusica.'));
+    } else {
+      const r = await sendBackupTo(kind, text);
+      if (r === 'cancelado') return;
+      ls.set('cm_bkwhere', { kind, label: BK_PLACES[kind] });
+      ls.set('cm_autobk_at', Date.now());
+      msg(kind === 'drive' ? tr('Elige la carpeta de Drive y toca Guardar. Para subir una copia nueva, toca "Guardar copia ahora".')
+        : kind === 'gmail' ? tr('Se abre Gmail con la copia adjunta: mándatela a ti mismo. Para mandar otra más nueva, toca "Guardar copia ahora".')
+        : tr('Elige la app donde guardarla. Para mandar otra más nueva, toca "Guardar copia ahora".'));
+    }
+  } catch (e) {
+    if (/cancel/i.test(e?.message || '') || e?.name === 'AbortError') return;
+    msg(e?.message || tr('No se pudo guardar ahí'));
+    return;
+  }
+  renderBkWhere(); renderAutoBk();
+}
+function renderBkWhere() {
+  const w = bkWhere(), at = ls.get('cm_autobk_at', 0);
+  const where = w.kind === 'descargas' ? 'Descargas/CantaMusica/' + BK_FILE : (w.label || BK_PLACES[w.kind]);
+  $('#bkWhereState').textContent = `${tr('Se guarda en')}: ${where}${at ? ' · ' + tr('Última copia') + ': ' + new Date(at).toLocaleString() : ''}`;
+  document.querySelectorAll('#bkWhereDlg .bk-where').forEach(b => b.classList.toggle('on', b.dataset.where === w.kind));
+}
+function openBkWhere() { $('#bkWhereMsg').textContent = ''; renderBkWhere(); $('#bkWhereDlg').showModal(); }
+$('#bkWhereBtn').onclick = openBkWhere;
+$('#bkWhereClose').onclick = () => $('#bkWhereDlg').close();
+$('#bkWhereDlg').addEventListener('click', e => { const b = e.target.closest('[data-where]'); if (b) chooseBkPlace(b.dataset.where); });
+$('#bkWhereNow').onclick = async () => { await writeAutoBackup(true); renderBkWhere(); };
+$('#restoreFile3').onchange = e => { restoreFrom(e.target.files[0]); e.target.value = ''; };
+const goSettingsBk = () => { show('settings'); setTimeout(() => $('#bkWhereCard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80); };
+$('#hdrSettings').onclick = goSettingsBk; $('#homeSettings').onclick = goSettingsBk;
+renderBkWhere();
+window.__cmBk = { chooseBkPlace, bkWhere, autoBackupData, bkPrefKeys, restoreText, openBkWhere, renderBkWhere };
 // Copia dentro de la app que Android sube solo a la cuenta de Google del móvil (y iPhone a iCloud).
 // Si se borra el móvil entero o se cambia de móvil, al instalar la app con la misma cuenta vuelve sola.
 const ACCOUNT_COPY = 'copia/' + BK_FILE;
@@ -1956,6 +2057,7 @@ function scheduleAutoBackup() {
 }
 function renderAutoBk(ruta) {
   const at = ls.get('cm_autobk_at', 0);
+  if ($('#bkWhereState') && typeof renderBkWhere === 'function') try { renderBkWhere(); } catch { }
   $('#autoBk').checked = autoBkOn();
   $('#autoBkState').textContent = !autoBkOn() ? tr('Copia automática desactivada') : at ? `${tr('Última copia')}: ${new Date(at).toLocaleString()}${nativeSaver() ? ' · ' + (ruta || 'Descargas/CantaMusica/' + BK_FILE) : ''}` : tr('Todavía no hay copia');
 }
@@ -1972,7 +2074,7 @@ async function restoreText(text, fromAccount) {
   try {
     const data = JSON.parse(text);
     const st = await importBackup(text);
-    for (const [k, v] of Object.entries(data.prefs || {})) if (BK_PREFS.includes(k)) localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(data.prefs || {})) if (BK_PREFS.includes(k) || bkPrefOk(k)) localStorage.setItem(k, v);
     $('#restoreBanner').hidden = true;
     ls.set('cm_restore_seen', true);
     renderPlaylists(); renderDownloads?.();
