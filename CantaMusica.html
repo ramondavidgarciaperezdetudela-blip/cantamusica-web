@@ -5500,6 +5500,15 @@ class AudioEngine {
     } catch (e) { console.warn('Sin efectos de audio:', e); return false; }
   }
 
+  // Suelta la canción del motor y pasa a usar otro reproductor. Un <audio> conectado al motor ya no
+  // vuelve a sonar solo: si el móvil duerme el motor (pantalla bloqueada), se oye silencio aunque el tiempo avance.
+  detachSong(newEl) {
+    for (const n of [this.songNode, this.fade, this.direct, this.spec, ...(this.eq || [])]) { try { n?.disconnect(); } catch { } }
+    try { this.reduced?.output?.disconnect(); } catch { }
+    this.songNode = null; this.fade = null; this.direct = null; this.spec = null; this.eq = null; this.reduced = null;
+    this.el = newEl;
+  }
+
   // Resta el canal derecho del izquierdo: la voz, que suele ir centrada, se atenúa
   buildVocalReducer() {
     const ctx = this.ctx;
@@ -7071,7 +7080,10 @@ const lockLyr = () => ls.get('cm_locklyr', true);
 const keepOnCfg = () => ls.get('cm_keepon', true);
 const objectUrls = new Map();
 
-const audio = $('#audio');
+let audio = $('#audio');
+// Oyentes del reproductor: se guardan para pasarlos al reproductor nuevo cuando hay que cambiarlo (ver freeSongFromEngine)
+const audioHooks = [];
+function onAudio(type, fn) { audioHooks.push([type, fn]); audio.addEventListener(type, fn); }
 const engine = new AudioEngine(audio);
 const settings = () => ls.get('cm_settings', {});
 const spToken = () => (localStorage.getItem('sp_token') && Date.now() < +localStorage.getItem('sp_expires')) ? localStorage.getItem('sp_token') : '';
@@ -7878,7 +7890,7 @@ async function playQueue(list, i) {
   mode = 'audio'; yt.stop();
   audio.crossOrigin = 'anonymous';   // necesario para mezclar la canción con el micrófono
   audio.src = await sourceFor(t);
-  if (eqActive()) engine.attachSong();
+  if (eqActive() && engineReady()) engine.attachSong();
   // Si llega por fundido, empieza en silencio y sube poco a poco
   if (fadeInNext) { fadeInNext = false; if (engine.fade) { engine.fade.gain.value = 0; engine.fadeTo(1, xfade.secs); } else audio.volume = 0; }
   try { await audio.play(); }
@@ -7887,11 +7899,11 @@ async function playQueue(list, i) {
     toast('No se pudo reproducir esta canción');
   }
 }
-audio.onerror = () => {
+onAudio('error', () => {
   // Si el servidor no permite CORS se reproduce sin efectos de karaoke
   if (audio.crossOrigin && !engine.songNode) { const src = audio.src; audio.removeAttribute('crossorigin'); audio.src = src; audio.play().catch(() => {}); }
   else if (audio.getAttribute('src')) toast('Esta canción no se puede reproducir ahora');
-};
+});
 
 // Aleatorio y repetición
 let shuffle = ls.get('cm_shuffle', false);
@@ -7935,9 +7947,9 @@ async function onEnded() {
 }
 $('#playBtn').onclick = () => { if (!player.hasSource) return toast('Elige una canción'); player.paused ? player.play() : player.pause(); };
 $('#nextBtn').onclick = () => next(); $('#prevBtn').onclick = prev;
-audio.onplay = handlers.onPlay; audio.onpause = handlers.onPause; audio.onended = handlers.onEnded;
-audio.addEventListener('play', () => syncMedia()); audio.addEventListener('pause', () => syncMedia());
-audio.addEventListener('seeked', () => syncMedia()); audio.addEventListener('loadedmetadata', () => syncMedia());
+onAudio('play', e => handlers.onPlay(e)); onAudio('pause', e => handlers.onPause(e)); onAudio('ended', e => handlers.onEnded(e));
+onAudio('play', () => syncMedia()); onAudio('pause', () => syncMedia());
+onAudio('seeked', () => syncMedia()); onAudio('loadedmetadata', () => syncMedia());
 // La barra de tiempo solo deja de moverse mientras tienes el dedo encima. Antes se quedaba quieta
 // para siempre después de tocarla, porque seguía con el foco.
 const seekDrag = { mini: false, np: false };
@@ -8009,6 +8021,45 @@ function setPip(on) {
 // En iPhone y en el navegador, al bloquear se puede dormir el sonido de la app (ecualizador, fundido, karaoke):
 // se despierta en cuanto se oculta y si el sistema lo interrumpe
 document.addEventListener('visibilitychange', () => { try { if (engine.ctx && engine.ctx.state !== 'running' && !player.paused) engine.ctx.resume(); } catch {} });
+// 3.1.4: causa de fondo del silencio con el móvil bloqueado. Con la pantalla de reproducción abierta (espectro),
+// el ecualizador o el karaoke, la canción pasa por el motor de sonido de la página. Al bloquear, Android duerme
+// ese motor: el reproductor sigue avanzando, pero en silencio, y al desbloquear (con o sin contraseña) no se
+// despierta solo. Ahora, al ocultarse la app, la canción se pasa a un reproductor normal en el mismo segundo,
+// que el móvil sí deja sonar con la pantalla apagada. Al volver, el espectro se reconecta solo si el motor funciona.
+function engineReady() {
+  if (document.hidden) return false;
+  const ctx = engine.ensureCtx();
+  if (ctx.state === 'running') return true;
+  try { ctx.resume(); } catch { }
+  return false;
+}
+function freeSongFromEngine(why = '') {
+  if (!engine.songNode || mode !== 'audio' || crossing || engine.recorder?.state === 'recording') return false;
+  const old = audio, src = old.currentSrc || old.getAttribute('src'); if (!src) return false;
+  const at = old.currentTime || 0, wasPlaying = !old.paused, rate = old.playbackRate;
+  const el = document.createElement('audio');
+  el.id = 'audio'; el.preload = 'auto'; el.setAttribute('playsinline', ''); el.setAttribute('x-webkit-airplay', 'allow');
+  for (const [type, fn] of audioHooks) old.removeEventListener(type, fn);
+  try { old.pause(); } catch { }
+  old.replaceWith(el); audio = el; engine.detachSong(el);
+  for (const [type, fn] of audioHooks) el.addEventListener(type, fn);
+  el.src = src; el.playbackRate = rate;
+  const seek = () => { try { el.currentTime = at; } catch { } };
+  if (el.readyState >= 1) seek(); else el.addEventListener('loadedmetadata', seek, { once: true });
+  try { old.removeAttribute('src'); old.load(); } catch { }
+  applyVol();
+  if (wasPlaying) el.play().catch(() => { });
+  window.__cmFreed = (window.__cmFreed || 0) + 1; window.__cmFreedWhy = why;
+  return true;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { freeSongFromEngine('oculta'); return; }
+  // Al volver: si el motor sigue dormido, la canción no puede seguir conectada a él
+  if (engine.songNode && engine.ctx && engine.ctx.state !== 'running') freeSongFromEngine('motor dormido');
+});
+// Por si el aviso de "oculta" no llega (algunos móviles al apagar la pantalla): el motor parado con música sonando
+setInterval(() => { if (engine.songNode && mode === 'audio' && !audio.paused && engine.ctx && engine.ctx.state !== 'running') freeSongFromEngine('motor parado'); }, 1500);
+window.__cmAudio = () => audio;
 setInterval(() => { try { if (document.hidden && engine.ctx && engine.ctx.state !== 'running' && mode === 'audio' && !audio.paused) engine.ctx.resume(); } catch {} }, 2000);
 document.addEventListener('visibilitychange', () => {
   // 3.1.2: con el móvil bloqueado (también desde la ventana flotante) el móvil para los vídeos de YouTube.
@@ -8281,7 +8332,7 @@ $('#soundDlg').addEventListener('click', e => {
 // El ecualizador necesita pasar el audio por el motor; solo se activa si se usa
 function attachForEQ() {
   if (!audio.getAttribute('src')) audio.crossOrigin = 'anonymous';
-  engine.ensureCtx(); engine.attachSong(); applyVol();
+  if (engineReady()) engine.attachSong(); applyVol();
 }
 
 // Fundido: la siguiente canción empieza a sonar antes de que acabe la actual
@@ -8298,7 +8349,7 @@ async function startCrossfade() {
   const tail = new Audio();
   tail.crossOrigin = audio.crossOrigin; tail.src = audio.currentSrc; tail.currentTime = audio.currentTime; tail.volume = engine.songNode ? 1 : audio.volume;
   let tailGain = null;
-  if (engine.ctx && audio.crossOrigin) { try { const src = engine.ctx.createMediaElementSource(tail); tailGain = engine.ctx.createGain(); src.connect(tailGain); tailGain.connect(engine.ctx.destination); } catch { tailGain = null; } }
+  if (engine.ctx && audio.crossOrigin && !document.hidden && engine.ctx.state === 'running') { try { const src = engine.ctx.createMediaElementSource(tail); tailGain = engine.ctx.createGain(); src.connect(tailGain); tailGain.connect(engine.ctx.destination); } catch { tailGain = null; } }
   tail.play().catch(() => {});
   const t0 = performance.now();
   if (tailGain) { const t = engine.ctx.currentTime; tailGain.gain.setValueAtTime(1, t); tailGain.gain.linearRampToValueAtTime(0, t + secs); }
@@ -8380,11 +8431,11 @@ function specFrame() {
 }
 function startSpectrum() {
   // Conecta la canción al analizador (solo con canciones que lo permiten; YouTube no)
-  if (mode !== 'yt' && audio.crossOrigin === 'anonymous' && audio.getAttribute('src') && !engine.songNode) { engine.ensureCtx(); engine.attachSong(); if (eqActive()) applyEQ(); }
+  if (mode !== 'yt' && audio.crossOrigin === 'anonymous' && audio.getAttribute('src') && !engine.songNode) { if (engineReady()) { engine.attachSong(); if (eqActive()) applyEQ(); } }
   else if (engine.ctx?.state === 'suspended') engine.ctx.resume();
   if (!specRaf) specRaf = requestAnimationFrame(specFrame);
 }
-audio.addEventListener('playing', () => { if (!$('#nowPlaying').hidden || $('#soundDlg').open) startSpectrum(); });
+onAudio('playing', () => { if (!$('#nowPlaying').hidden || $('#soundDlg').open) startSpectrum(); });
 function closeNowPlaying() { $("#nowPlaying").hidden = true; document.body.classList.remove("np-open"); updateKeepOn(); }
 function renderNowPlaying() {
   renderScreenOffNote();
@@ -9432,11 +9483,11 @@ paintBgCheck();
 // (antes salía una sola vez y era fácil perderlo). Se puede apagar con "No volver a avisar".
 let bgToldThisSession = false;
 const bgCheckOnPlay = () => { if (bgToldThisSession || ls.get('cm_bgcheck_never', false)) return; bgToldThisSession = true; setTimeout(() => openBgCheck(false), 1200); };
-audio.addEventListener('playing', bgCheckOnPlay);
+onAudio('playing', bgCheckOnPlay);
 $('#bgCheckNever').onclick = () => { ls.set('cm_bgcheck_never', true); $('#bgCheckDlg').close(); toast('Ya no te aviso. Lo tienes en Ajustes > Ventana flotante'); };
 window.__cmBg = { bgStatus, openBgCheck, paintBgCheck };
 // La primera vez que suena algo en la app de Android, se recuerda una sola vez este ajuste
-audio.addEventListener('playing', async () => {
+onAudio('playing', async () => {
   if (ls.get('cm_battery_asked', false)) return;
   const libre = await checkBattery(); if (libre !== false) return;
   ls.set('cm_battery_asked', true);

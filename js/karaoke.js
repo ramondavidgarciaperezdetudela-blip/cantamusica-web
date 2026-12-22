@@ -63,6 +63,15 @@ export class AudioEngine {
     } catch (e) { console.warn('Sin efectos de audio:', e); return false; }
   }
 
+  // Suelta la canción del motor y pasa a usar otro reproductor. Un <audio> conectado al motor ya no
+  // vuelve a sonar solo: si el móvil duerme el motor (pantalla bloqueada), se oye silencio aunque el tiempo avance.
+  detachSong(newEl) {
+    for (const n of [this.songNode, this.fade, this.direct, this.spec, ...(this.eq || [])]) { try { n?.disconnect(); } catch { } }
+    try { this.reduced?.output?.disconnect(); } catch { }
+    this.songNode = null; this.fade = null; this.direct = null; this.spec = null; this.eq = null; this.reduced = null;
+    this.el = newEl;
+  }
+
   // Resta el canal derecho del izquierdo: la voz, que suele ir centrada, se atenúa
   buildVocalReducer() {
     const ctx = this.ctx;
