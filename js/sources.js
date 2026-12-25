@@ -244,6 +244,32 @@ export function mergeResults(lists, fullOnly = false) {
   return out;
 }
 
+// 3.4: ordena los resultados por lo que se parece cada uno a lo que has escrito.
+// Antes salían primero las completas aunque fueran otra canción, una versión, un karaoke o un directo.
+const EXTRA_WORDS = ['cover', 'karaoke', 'instrumental', 'remix', 'live', 'en vivo', 'directo', 'acustico', 'acoustic', 'slowed', 'sped up', 'reverb', '8d', 'nightcore', 'tutorial', 'reaccion', 'reaction', 'como tocar', 'how to play', 'piano', 'guitar', 'guitarra', 'mashup', 'parodia', 'parody', 'tribute', 'tributo', 'medley', 'mix', 'hora', 'hour', 'version', 'bass boosted', 'lofi', 'lo fi', 'chipmunk'];
+export function queryScore(t, q) {
+  const nq = normalize(q); if (!nq) return 0;
+  const qWords = nq.split(' ').filter(w => w.length > 1 || /\d/.test(w));
+  const title = normalize(t.title), artist = normalize(t.artist), both = `${artist} ${title}`.trim();
+  const rawBoth = String(`${t.artist || ''} ${t.title || ''}`).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const hay = ` ${both} `;
+  const hits = qWords.filter(w => hay.includes(` ${w} `) || both.includes(w)).length;
+  let s = qWords.length ? (hits / qWords.length) * 6 : 0;
+  if (title === nq || both === nq || `${title} ${artist}` === nq) s += 5;
+  else if (title && (nq.includes(title) && title.length >= 3)) s += 2.5;
+  if (artist && artist.length >= 2 && nq.includes(artist)) s += 2;
+  // Palabras de la canción que no has pedido (cover, karaoke, directo, remix...) bajan mucho
+  for (const w of EXTRA_WORDS) if (rawBoth.includes(w) && !nq.includes(w)) s -= w === 'version' || w === 'mix' ? 1.2 : 3;
+  // Títulos con mucho más texto que lo buscado suelen ser recopilatorios o vídeos que no son la canción
+  const extra = title.split(' ').filter(w => w && !nq.includes(w)).length;
+  s -= Math.min(2.5, Math.max(0, extra - 2) * 0.4);
+  if (t.full) s += 0.8; else if (t.needsMatch) s += 0.4;
+  if (t.duration && (t.duration < 60 || t.duration > 900)) s -= 2;
+  return s;
+}
+export function rankForQuery(list, q) {
+  return list.map((t, i) => ({ t, i, s: queryScore(t, q) })).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.t);
+}
 export async function searchAll(q, fetchFn = fetch, opts = {}) {
   const jobs = [searchAudius(q, fetchFn), searchDeezer(q, fetchFn), searchItunes(q, fetchFn)];
   if (opts.archive !== false) jobs.push(searchArchive(q, fetchFn), searchCcMixter(q, fetchFn));
@@ -252,7 +278,7 @@ export async function searchAll(q, fetchFn = fetch, opts = {}) {
   if (opts.spToken) jobs.push(searchSpotify(q, opts.spToken, fetchFn));
   const res = await Promise.allSettled(jobs);
   if (res.every(x => x.status === 'rejected')) throw new Error('No hay conexión con los buscadores. Revisa tu conexión a internet.');
-  return mergeResults(res.map(x => x.status === 'fulfilled' ? x.value : []), !!opts.fullOnly);
+  return rankForQuery(mergeResults(res.map(x => x.status === 'fulfilled' ? x.value : []), !!opts.fullOnly), q);
 }
 
 // Enlaces para abrir la canción en las apps donde ya tienes la sesión iniciada

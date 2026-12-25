@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<canvas id="snowFx" class="snow-fx" aria-hidden="true"></canvas>
 <header class="top">
   <button id="hdrAvatar" class="avatar hdr-avatar" aria-label="Tu foto y tu nombre"><img alt="" hidden><span>C</span></button>
   <h1><img id="appLogo" src="icons/icon-192.png" alt="">RITMO</h1>
@@ -335,6 +336,7 @@
       <label class="switch-row"><input type="checkbox" id="uiFull2"> Ver todos los botones abajo (en vez del diseño compacto de la imagen)</label>
       <label class="switch-row"><input type="checkbox" id="coversMove"> Mover también las carátulas de las listas</label>
     </div>
+    <div class="card" id="snowCard"><div class="row between"><div><strong>Nieve cayendo</strong><p class="hint">Copos de nieve que caen por la pantalla. Se puede quitar cuando quieras.</p></div><label class="switch"><input id="snowOn" type="checkbox" aria-label="Nieve cayendo"><span></span></label></div></div>
     <div class="card"><div class="row between"><div><strong>Aspecto de la app</strong><p class="hint">Tema, fondo, color de las letras e icono.</p></div><button id="setLook" class="btn primary">Cambiar el aspecto</button></div></div>
     <div class="card" id="startCard">
       <h3>Al abrir la app</h3>
@@ -544,7 +546,7 @@
 <!-- Reproductor -->
 <footer class="player">
   <audio id="audio" preload="none" playsinline x-webkit-airplay="allow"></audio>
-  <div id="ytBox" class="ytbox" hidden></div>
+  <div id="ytBox" class="ytbox" hidden><button id="ytBigBtn" class="yt-big-btn" aria-label="Vídeo en grande con la letra">Vídeo con letra</button><div id="ytLyr" class="vid-lyr" hidden aria-live="polite"><p class="vl-now"></p><p class="vl-next"></p></div></div>
   <div class="now" id="openNp" role="button" tabindex="0" aria-label="Abrir pantalla de reproducción">
     <img id="npArt" alt="" src="icons/icon-192.png">
     <div><strong id="npTitle" data-noi18n>Nada sonando</strong><span id="npArtist" data-noi18n></span></div>
@@ -809,6 +811,8 @@
 <dialog id="videoDlg" class="sheet video-dlg">
   <div class="sheet-head"><h3 id="videoTitle" data-noi18n>Vídeo</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
   <video id="videoEl" controls playsinline style="width:100%;max-height:60vh;background:#000;border-radius:12px"></video>
+  <div id="videoLyr" class="vid-lyr in-dlg" hidden aria-live="polite"><p class="vl-now"></p><p class="vl-next"></p></div>
+  <p id="videoLyrNote" class="hint"></p>
 </dialog>
 <dialog id="lyrPasteDlg" class="sheet name-dlg">
   <form id="lyrPasteForm" method="dialog">

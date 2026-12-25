@@ -927,3 +927,21 @@ dialog.name-dlg input { width: 100%; box-sizing: border-box; padding: 12px; }
 #impGuide .chip.on{background:var(--acc,#a855f7);color:#fff}
 #impGuideTxt{min-height:2.6em}
 #impGuide{flex-wrap:wrap;overflow:visible}
+
+/* 3.4: nieve */
+.snow-fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999}
+.snow-fx[hidden]{display:none}
+/* 3.4: vídeo con letra sincronizada */
+.yt-big-btn{position:absolute;left:6px;top:6px;z-index:3;border:0;border-radius:999px;background:#000b;color:#fff;font:inherit;font-size:11px;padding:4px 8px;cursor:pointer}
+.ytbox.big{left:0;right:0;top:0;bottom:0;width:auto;height:auto;border-radius:0;z-index:70;display:flex;flex-direction:column;justify-content:center;background:#000}
+.ytbox.big > div:not(.vid-lyr){width:100%;aspect-ratio:16/9;height:auto;flex:none}
+.ytbox.big iframe{width:100%;height:100%}
+.ytbox.big .yt-big-btn{top:calc(10px + var(--safe-t,0px));left:10px;font-size:14px;padding:8px 14px}
+.vid-lyr{padding:14px 18px 22px;text-align:center}
+.vid-lyr p{margin:4px 0;transition:opacity .2s}
+.vid-lyr .vl-now{font-size:24px;font-weight:800;color:#fff;line-height:1.25;text-shadow:0 2px 10px #000}
+.vid-lyr .vl-next{font-size:16px;color:#ffffffa0}
+.vid-lyr.in-dlg{background:#0008;border-radius:12px;margin-top:8px}
+.vid-lyr.in-dlg .vl-now{font-size:20px}
+body.yt-big footer.player{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;overflow:visible!important;z-index:70;transform:none;filter:none}
+body.yt-big .snow-fx,body.np-open .snow-fx{opacity:.55}

@@ -188,9 +188,97 @@ async function watchVideo(t) {
   if (!src) return toast('No encuentro el vídeo');
   if (!player.paused) player.pause();
   const v = $('#videoEl'); v.src = src; $('#videoTitle').textContent = t.title; $('#videoDlg').showModal(); v.play().catch(() => {});
+  startVideoLyrics(t);
 }
 $('#videoDlg').addEventListener('close', () => { const v = $('#videoEl'); v.pause(); if (v.src.startsWith('blob:')) URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); });
 window.__cmCr = { isProtected, openCopyright, saveVideo, watchVideo };
+
+// ---------- 3.4: letra sincronizada sobre el vídeo ----------
+// Pinta la línea que suena (grande) y la siguiente (pequeña) en una caja .vid-lyr
+function paintVidLyr(box, lines, t) {
+  if (!box || box.hidden) return;
+  const i = lines.length ? activeLineIndex(lines, t + 0.15) : -1;
+  if (box.dataset.i === String(i)) return;
+  box.dataset.i = String(i);
+  const now = i >= 0 ? lines[i].text : '', nxt = lines[i + 1]?.text || '';
+  box.querySelector('.vl-now').textContent = now || (i < 0 && lines.length ? '...' : '\u266A');
+  box.querySelector('.vl-next').textContent = nxt;
+}
+async function lyricsLinesFor(t) {
+  const mine = ls.get('cm_mylyrics', {})[t.id] || (t.videoOf && ls.get('cm_mylyrics', {})[t.videoOf]);
+  const l = mine ? (/\[\d+:\d+/.test(mine) ? { syncedLyrics: mine } : { plainLyrics: mine }) : await fetchLyrics(t).catch(() => null);
+  if (l?.syncedLyrics) return { lines: parseLRC(l.syncedLyrics), approx: false, from: l.from };
+  if (l?.plainLyrics) return { lines: approxLRC(l.plainLyrics, t.duration || l.duration || 0), approx: true, from: l.from };
+  return { lines: [], approx: false };
+}
+// Vídeos libres guardados o de Internet Archive: la letra va debajo, al compás del vídeo
+let videoLyr = { lines: [], timer: 0 };
+async function startVideoLyrics(t) {
+  const box = $('#videoLyr'), note = $('#videoLyrNote'), v = $('#videoEl');
+  box.hidden = true; box.dataset.i = ''; note.textContent = tr('Buscando la letra...');
+  clearInterval(videoLyr.timer);
+  const r = await lyricsLinesFor(t);
+  videoLyr.lines = r.lines;
+  if (!r.lines.length) { note.textContent = tr('No encontré la letra de este vídeo.'); return; }
+  box.hidden = false; note.textContent = r.approx ? tr('Letra sin tiempos: va repartida por el vídeo (aproximada).') : tr('Letra sincronizada con el vídeo') + (r.from ? ` · ${r.from}` : '');
+  videoLyr.timer = setInterval(() => paintVidLyr(box, videoLyr.lines, v.currentTime || 0), 200);
+  paintVidLyr(box, videoLyr.lines, v.currentTime || 0);
+}
+$('#videoDlg').addEventListener('close', () => clearInterval(videoLyr.timer));
+// Vídeo de YouTube en grande con la letra debajo (reproductor oficial de YouTube)
+let ytBig = { on: false, timer: 0, forId: null };
+async function setYtBig(on) {
+  ytBig.on = on; $('#ytBox').classList.toggle('big', on); document.body.classList.toggle('yt-big', on); $('#ytLyr').hidden = !on;
+  $('#ytBigBtn').textContent = on ? tr('Cerrar vídeo grande') : tr('Vídeo con letra');
+  clearInterval(ytBig.timer);
+  if (!on || !current) return;
+  if (ytBig.forId !== current.id) {
+    ytBig.forId = current.id; ytBig.lines = []; $('#ytLyr').dataset.i = '';
+    $('#ytLyr .vl-now').textContent = tr('Buscando la letra...'); $('#ytLyr .vl-next').textContent = '';
+    const r = await lyricsLinesFor(current);
+    if (!ytBig.on || ytBig.forId !== current.id) return;
+    ytBig.lines = r.lines;
+    if (!r.lines.length) { $('#ytLyr .vl-now').textContent = tr('No encontré la letra de esta canción'); return; }
+  }
+  ytBig.timer = setInterval(() => { if (ytBig.forId !== current?.id) { setYtBig(true); return; } paintVidLyr($('#ytLyr'), ytBig.lines || [], player.currentTime || 0); }, 200);
+}
+$('#ytBigBtn').onclick = e => { e.stopPropagation(); setYtBig(!ytBig.on); };
+window.__cmVid = { setYtBig, startVideoLyrics, get ytBig() { return ytBig; }, get videoLyr() { return videoLyr; } };
+
+// ---------- 3.4: nieve cayendo ----------
+const snowCfg = () => ls.get('cm_snow', !matchMedia('(prefers-reduced-motion: reduce)').matches);
+let snowRaf = 0, snowFlakes = [];
+function snowFrame() {
+  const c = $('#snowFx'), g = c.getContext('2d'), W = c.width, H = c.height, dpr = window.devicePixelRatio || 1;
+  g.clearRect(0, 0, W, H);
+  const tt = performance.now() / 1000;
+  for (const f of snowFlakes) {
+    f.y += f.v * dpr; f.x += Math.sin(tt * f.w + f.p) * 0.35 * dpr;
+    if (f.y > H + 10) { f.y = -10; f.x = Math.random() * W; }
+    if (f.x > W + 10) f.x = -10; else if (f.x < -10) f.x = W + 10;
+    g.globalAlpha = f.a; g.beginPath(); g.arc(f.x, f.y, f.r * dpr, 0, 6.283); g.fill();
+  }
+  snowRaf = requestAnimationFrame(snowFrame);
+}
+function startSnow() {
+  const c = $('#snowFx'); if (!c) return;
+  const on = snowCfg() && !document.hidden;
+  c.hidden = !snowCfg();
+  cancelAnimationFrame(snowRaf); snowRaf = 0;
+  if (!on) return;
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr);
+  const n = Math.round(Math.min(90, innerWidth * innerHeight / 9000));
+  if (snowFlakes.length !== n) snowFlakes = Array.from({ length: n }, () => ({ x: Math.random() * c.width, y: Math.random() * c.height, r: 1 + Math.random() * 2.6, v: 0.35 + Math.random() * 1.1, w: 0.5 + Math.random(), p: Math.random() * 6.28, a: 0.45 + Math.random() * 0.5 }));
+  const g = c.getContext('2d'); g.fillStyle = '#fff';
+  snowRaf = requestAnimationFrame(snowFrame);
+}
+$('#snowOn').checked = snowCfg();
+$('#snowOn').onchange = e => { ls.set('cm_snow', e.target.checked); startSnow(); toast(e.target.checked ? tr('Nieve activada') : tr('Nieve quitada')); };
+addEventListener('resize', () => { if (snowCfg()) startSnow(); });
+document.addEventListener('visibilitychange', startSnow);
+startSnow();
+window.__cmSnow = { startSnow, get flakes() { return snowFlakes.length; }, get running() { return !!snowRaf; } };
 
 // ---------- Listas de pistas ----------
 function trackRow(t, i, ctx) {
@@ -969,7 +1057,7 @@ async function playQueue(list, i) {
     prepareScreenOffAlt(t);
     return;
   }
-  mode = 'audio'; yt.stop();
+  mode = 'audio'; yt.stop(); if (ytBig.on) setYtBig(false);
   audio.crossOrigin = 'anonymous';   // necesario para mezclar la canción con el micrófono
   audio.src = await sourceFor(t);
   if (eqActive() && engineReady()) engine.attachSong();
@@ -2714,7 +2802,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.3';
+window.__cmVersion = '3.4';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
