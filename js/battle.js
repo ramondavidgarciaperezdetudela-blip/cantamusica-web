@@ -70,3 +70,79 @@ export class RelayBattle {
   end() { this.done = true; }
   get all() { return [...this.players].sort((a, b) => b.score - a.score || a.fails - b.fails); }
 }
+
+// ---------- 3.5: torneo de karaoke por equipos (hasta 8 contra 8) con eliminación ----------
+// Rondas 1, 2 y 3: en cada equipo caen los 2 que menos puntúan (8 → 6 → 4 → 2). Ronda 4: final.
+// win: 'equipo' (suma de la final) o 'persona' (mejor de la final). Desempate por puntos totales.
+export class Tournament {
+  constructor(song, teamA, teamB, { win = 'equipo', remote = false, names = ['Equipo A', 'Equipo B'], id } = {}) {
+    this.mode = 'torneo'; this.song = song; this.previous = []; this.win = win; this.remote = remote;
+    this.teamNames = names; this.id = id || Math.random().toString(36).slice(2, 8);
+    this.players = [...teamA.map(n => ({ name: n, team: 0 })), ...teamB.map(n => ({ name: n, team: 1 }))]
+      .map(p => ({ ...p, score: null, total: 0, out: 0, rounds: [] }));
+    this.round = 1; this.done = false; this.lastOut = []; this.toFinal(); this.startRound();
+  }
+  get roundName() { return this.round >= 4 ? 'Final' : `Ronda ${this.round}`; }
+  alive(team) { return this.players.filter(p => !p.out && (team == null || p.team === team)); }
+  startRound() {
+    // Se alternan los equipos: A1, B1, A2, B2...
+    const a = this.alive(0), b = this.alive(1), order = [];
+    for (let i = 0; i < Math.max(a.length, b.length); i++) { if (a[i]) order.push(a[i]); if (b[i]) order.push(b[i]); }
+    this.order = order; this.pos = 0;
+    for (const p of order) p.score = null;
+  }
+  get current() { return this.order[this.pos]; }
+  get turn() { return this.pos; }
+  get finished() { return this.done; }
+  record(score) {
+    if (this.done) return;
+    const p = this.current; p.score = Math.max(0, Math.min(100, Math.round(+score || 0))); p.total += p.score; p.rounds[this.round - 1] = p.score;
+    this.pos++;
+    if (this.pos < this.order.length) return;
+    // Fin de ronda: eliminaciones o final
+    this.lastOut = [];
+    if (this.round >= 4) { this.done = true; return; }
+    for (const t of [0, 1]) {
+      const al = this.alive(t).sort((x, y) => x.score - y.score || x.total - y.total);
+      const drop = Math.max(0, Math.min(2, al.length - 2));
+      for (const p of al.slice(0, drop)) { p.out = this.round; this.lastOut.push(p); }
+    }
+    this.round++; this.toFinal();
+    this.startRound();
+  }
+  // Cuando ya solo quedan 2 (o menos) por equipo, la siguiente ronda es la final
+  toFinal() { if (this.alive(0).length <= 2 && this.alive(1).length <= 2) this.round = 4; }
+  get finalists() { return this.players.filter(p => !p.out); }
+  get teamFinal() { return [0, 1].map(t => this.finalists.filter(p => p.team === t).reduce((s, p) => s + (p.score || 0), 0)); }
+  get teamTotal() { return [0, 1].map(t => this.players.filter(p => p.team === t).reduce((s, p) => s + p.total, 0)); }
+  get winner() {
+    if (!this.done) return null;
+    if (this.win === 'persona') {
+      const f = [...this.finalists].sort((a, b) => (b.score || 0) - (a.score || 0) || b.total - a.total);
+      return { kind: 'persona', name: f[0]?.name, team: f[0]?.team, tie: f.length > 1 && f[0].score === f[1].score && f[0].total === f[1].total };
+    }
+    const tf = this.teamFinal, tt = this.teamTotal;
+    const w = tf[0] !== tf[1] ? (tf[0] > tf[1] ? 0 : 1) : tt[0] !== tt[1] ? (tt[0] > tt[1] ? 0 : 1) : -1;
+    return { kind: 'equipo', team: w, name: w >= 0 ? this.teamNames[w] : '', tie: w < 0 };
+  }
+  // Clasificación: finalistas primero, luego por la ronda en que cayeron
+  get all() { return [...this.players].sort((a, b) => (b.out || 9) - (a.out || 9) || (b.score || 0) - (a.score || 0) || b.total - a.total); }
+}
+// Cada uno en su móvil: el organizador manda la canción y el jugador le devuelve un código con su puntuación
+const sum = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 997;
+export function encodeTourTurn({ song, id, round, name }) {
+  const s = {}; for (const k of SONG_FIELDS) if (song[k] !== undefined && song[k] !== '') s[k] = song[k];
+  return enc(JSON.stringify({ v: 1, s, id, r: round, n: String(name).slice(0, 24) }));
+}
+export function decodeTourTurn(code) {
+  try { const j = JSON.parse(dec(code)); if (j.v !== 1 || !j.s?.title || !j.id) return null; if (j.s.stream && !/^https:\/\//.test(j.s.stream)) delete j.s.stream; if (j.s.artwork && !/^https:\/\//.test(j.s.artwork)) delete j.s.artwork; return { song: j.s, id: String(j.id), round: +j.r || 1, name: String(j.n || '').slice(0, 24) }; } catch { return null; }
+}
+export function encodeTourScore({ id, round, name, score }) {
+  const body = `${id}.${round}.${Math.round(score)}.${enc(String(name).slice(0, 24))}`;
+  return `RT-${body}.${sum(body)}`;
+}
+export function decodeTourScore(code) {
+  const m = String(code || '').trim().match(/^RT-([a-z0-9]+)\.(\d)\.(\d{1,3})\.([\w-]+)\.(\d+)$/i); if (!m) return null;
+  const body = `${m[1]}.${m[2]}.${m[3]}.${m[4]}`; if (sum(body) !== +m[5]) return null;
+  try { return { id: m[1], round: +m[2], score: Math.min(100, +m[3]), name: dec(m[4]) }; } catch { return null; }
+}

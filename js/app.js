@@ -7,7 +7,8 @@ import { parseEpub, parseTxt, searchFreeBooks } from './books.js';
 import { parseCommand, askAI, splitSongs, wikiTopic, wikiAnswer, smallTalk } from './patryck.js';
 import { YTPlayer } from './ytplayer.js';
 import { playlistToXSPF, playlistsToCSV, youTubeListUrls, playlistToCSV, playlistToTXT, playlistToM3U, parseM3U, buildBackup, mergeBackup, readID3 } from './library.js';
-import { Battle, RelayBattle, challengeLink, decodeChallenge, encodeChallenge } from './battle.js';
+import { Battle, RelayBattle, Tournament, encodeTourTurn, decodeTourTurn, encodeTourScore, decodeTourScore, challengeLink, decodeChallenge, encodeChallenge } from './battle.js';
+import { isBirthday, serenadeDue, BIRTHDAY_TUNE, BIRTHDAY_LINES_AT, birthdayLyrics, PETS, petSVG, petMood, petHunger, petPhrase, pickQuestion, tallyVotes } from './party.js';
 import { parseLRC, activeLineIndex, approxLRC, lineProgress } from './lrc.js';
 import { parsePlaylistFile, parseTextList, parseCSV, importYouTube, importSpotify, spotifyLogin, spotifyHandleRedirect, splitArtistTitle, importFromLink, detectMusicLink } from './importers.js';
 import { store, audioDB } from './db.js';
@@ -247,19 +248,61 @@ window.__cmVid = { setYtBig, startVideoLyrics, get ytBig() { return ytBig; }, ge
 
 // ---------- 3.4: nieve cayendo ----------
 const snowCfg = () => ls.get('cm_snow', !matchMedia('(prefers-reduced-motion: reduce)').matches);
+const snowPileCfg = () => ls.get('cm_snowpile', true);
 let snowRaf = 0, snowFlakes = [];
+// 3.5: la nieve se acumula desde abajo (un montón por columnas de 4 px) hasta cubrir la pantalla
+const SNOW_COL = 4, SNOW_COVER_SECS = 420;   // unos 7 minutos para cubrirla entera
+let snowPile = null, snowCleared = 0;
+function snowPileReset(W) { snowPile = new Float32Array(Math.ceil(W / SNOW_COL) + 1); }
 function snowFrame() {
   const c = $('#snowFx'), g = c.getContext('2d'), W = c.width, H = c.height, dpr = window.devicePixelRatio || 1;
   g.clearRect(0, 0, W, H);
-  const tt = performance.now() / 1000;
+  const tt = performance.now() / 1000, pile = snowPileCfg() && snowPile;
+  g.fillStyle = '#fff';
   for (const f of snowFlakes) {
     f.y += f.v * dpr; f.x += Math.sin(tt * f.w + f.p) * 0.35 * dpr;
-    if (f.y > H + 10) { f.y = -10; f.x = Math.random() * W; }
     if (f.x > W + 10) f.x = -10; else if (f.x < -10) f.x = W + 10;
+    const col = Math.max(0, Math.min(snowPile ? snowPile.length - 1 : 0, Math.floor(f.x / SNOW_COL)));
+    if (pile && f.y >= H - snowPile[col]) {
+      // El copo se posa: el montón crece ahí y un poco a los lados
+      const add = f.r * dpr * 2.2;
+      for (let k = -3; k <= 3; k++) { const j = col + k; if (j >= 0 && j < snowPile.length) snowPile[j] = Math.min(H, snowPile[j] + add * (1 - Math.abs(k) / 4)); }
+      f.y = -10; f.x = Math.random() * W; continue;
+    }
+    if (f.y > H + 10) { f.y = -10; f.x = Math.random() * W; }
     g.globalAlpha = f.a; g.beginPath(); g.arc(f.x, f.y, f.r * dpr, 0, 6.283); g.fill();
   }
+  if (pile) {
+    // Además sube despacio en toda la pantalla, para que acabe cubriéndolo todo
+    const grow = H / (SNOW_COVER_SECS * 60);
+    for (let j = 0; j < snowPile.length; j++) snowPile[j] = Math.min(H, snowPile[j] + grow * (0.6 + 0.8 * Math.abs(Math.sin(j * 0.37 + tt * 0.05))));
+    for (let j = 1; j < snowPile.length - 1; j++) snowPile[j] = (snowPile[j - 1] + snowPile[j] * 2 + snowPile[j + 1]) / 4;   // bordes suaves
+    g.globalAlpha = 0.94; g.beginPath(); g.moveTo(0, H);
+    for (let j = 0; j < snowPile.length; j++) g.lineTo(j * SNOW_COL, H - snowPile[j]);
+    g.lineTo(W, H); g.closePath();
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#dfe9ff');
+    g.fillStyle = gr; g.fill();
+    g.globalAlpha = 0.5; g.strokeStyle = '#b9c8f0'; g.lineWidth = 2 * dpr; g.stroke();
+  }
+  g.globalAlpha = 1;
   snowRaf = requestAnimationFrame(snowFrame);
 }
+// Borrar la nieve con el dedo (por donde pasa) o toda con tres dedos. No bloquea los toques de la app.
+function snowErase(x, y) {
+  if (!snowPile || !snowPileCfg()) return;
+  const c = $('#snowFx'), dpr = window.devicePixelRatio || 1, H = c.height, R = 34 * dpr;
+  const px = x * dpr, py = y * dpr;
+  const from = Math.max(0, Math.floor((px - R) / SNOW_COL)), to = Math.min(snowPile.length - 1, Math.ceil((px + R) / SNOW_COL));
+  for (let j = from; j <= to; j++) {
+    const dx = j * SNOW_COL - px; if (Math.abs(dx) > R) continue;
+    const dy = Math.sqrt(R * R - dx * dx), top = H - snowPile[j];
+    if (py + dy >= top) { const nh = Math.max(0, H - (py + dy)); if (nh < snowPile[j]) { snowCleared += snowPile[j] - nh; snowPile[j] = nh; } }
+  }
+}
+function snowClearAll(why) { if (!snowPile) return; snowPile.fill(0); window.__snowClearedAll = (window.__snowClearedAll || 0) + 1; if (why) toast(tr('¡Fuera nieve!')); }
+document.addEventListener('touchstart', e => { if (e.touches.length >= 3) snowClearAll(true); else for (const t of e.touches) snowErase(t.clientX, t.clientY); }, { passive: true });
+document.addEventListener('touchmove', e => { for (const t of e.touches) snowErase(t.clientX, t.clientY); }, { passive: true });
+document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && e.buttons) snowErase(e.clientX, e.clientY); }, { passive: true });
 function startSnow() {
   const c = $('#snowFx'); if (!c) return;
   const on = snowCfg() && !document.hidden;
@@ -267,18 +310,21 @@ function startSnow() {
   cancelAnimationFrame(snowRaf); snowRaf = 0;
   if (!on) return;
   const dpr = window.devicePixelRatio || 1;
-  c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr);
+  const nw = Math.round(innerWidth * dpr), nh = Math.round(innerHeight * dpr);
+  if (c.width !== nw || c.height !== nh || !snowPile) { c.width = nw; c.height = nh; snowPileReset(nw); }
   const n = Math.round(Math.min(90, innerWidth * innerHeight / 9000));
   if (snowFlakes.length !== n) snowFlakes = Array.from({ length: n }, () => ({ x: Math.random() * c.width, y: Math.random() * c.height, r: 1 + Math.random() * 2.6, v: 0.35 + Math.random() * 1.1, w: 0.5 + Math.random(), p: Math.random() * 6.28, a: 0.45 + Math.random() * 0.5 }));
   const g = c.getContext('2d'); g.fillStyle = '#fff';
   snowRaf = requestAnimationFrame(snowFrame);
 }
 $('#snowOn').checked = snowCfg();
+$('#snowPile').checked = snowPileCfg();
+$('#snowPile').onchange = e => { ls.set('cm_snowpile', e.target.checked); if (!e.target.checked) snowClearAll(); toast(e.target.checked ? tr('La nieve se irá acumulando: bórrala con el dedo') : tr('La nieve ya no se acumula')); };
 $('#snowOn').onchange = e => { ls.set('cm_snow', e.target.checked); startSnow(); toast(e.target.checked ? tr('Nieve activada') : tr('Nieve quitada')); };
 addEventListener('resize', () => { if (snowCfg()) startSnow(); });
 document.addEventListener('visibilitychange', startSnow);
 startSnow();
-window.__cmSnow = { startSnow, get flakes() { return snowFlakes.length; }, get running() { return !!snowRaf; } };
+window.__cmSnow = { startSnow, snowErase, snowClearAll, get pile() { return snowPile; }, get cleared() { return snowCleared; }, get flakes() { return snowFlakes.length; }, get running() { return !!snowRaf; } };
 
 // ---------- Listas de pistas ----------
 function trackRow(t, i, ctx) {
@@ -2802,7 +2848,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.4';
+window.__cmVersion = '3.5';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -2872,6 +2918,7 @@ const games = new Games({
 let gamePaused = false;
 $('#gameMenu').onclick = e => {
   const b = e.target.closest('[data-game]'); if (!b) return;
+  if (b.dataset.game === 'party') return openParty();
   // Solo "Adivina la canción" necesita parar tu música (suenan sus fragmentos); al salir vuelve a sonar
   gamePaused = b.dataset.game === 'guess' && !player.paused;
   if (gamePaused) player.pause();
@@ -3168,7 +3215,7 @@ function showFailX(text) {
   navigator.vibrate?.(180);
 }
 window.__cmSeek = seekDrag;
-window.__cmKara = { judgeLine, showFailX, startKaraMic, get lineAcc() { return lineAcc; }, set lineAcc(v) { lineAcc = v; } };
+window.__cmKara = { judgeLine, showFailX, startKaraMic, setScore(v) { testScore = v; }, get lineAcc() { return lineAcc; }, set lineAcc(v) { lineAcc = v; } };
 $('#monitor').oninput = e => engine.setMonitor(+e.target.value);
 $('#vocalCut').onchange = e => {
   engine.ensureCtx(); engine.attachSong();
@@ -3214,6 +3261,8 @@ $('#bStart').onclick = async e => {
   e.preventDefault();
   const names = [...$('#bPlayers').querySelectorAll('input')].map((x, i) => x.value.trim() || `Jugador ${i + 1}`);
   $('#battleDlg').close();
+  tourSolo = null;
+  if ($('#bModeTour').checked) return startTour();
   const relay = $('#bModeRelay').checked;
   startBattle(relay ? new RelayBattle(current, names, +$('#bLives').value || 3) : new Battle(current, names, pendingChallenge?.results || []));
   pendingChallenge = null;
@@ -3243,6 +3292,7 @@ function relayFail() {
 let relayResumeAt = 0;
 function startTurn() {
   $('#battleBar').hidden = false;
+  if (battle.mode === 'torneo') return tourStartTurn();
   if (battle.mode === 'relevo') {
     $('#bRelay').hidden = false; $('#bEnd').hidden = false; $('#bEnd').textContent = 'Terminar'; $('#kFail').hidden = true;
     paintRelay(); lastActive = -1; lineAcc = { i: -1, n: 0, v: 0, t0: 0 };
@@ -3258,6 +3308,7 @@ function startTurn() {
 function endTurn() {
   if (!battle) return;
   if (battle.mode === 'relevo') { battle.end(); player.pause(); relayResumeAt = 0; return showResults(); }
+  if (battle.mode === 'torneo') return tourEndTurn();
   battle.record(scorer.value);
   player.pause();
   if (!battle.finished) { toast(`Puntuación: ${battle.players[battle.turn - 1].score} %. Pasa el móvil a ${battle.current.name}`); $('#bTurn').textContent = `Preparado: ${battle.current.name}`; $('#bNext').hidden = false; return; }
@@ -3267,10 +3318,12 @@ $('#bEnd').onclick = endTurn;
 $('#bNext').onclick = () => { $('#bNext').hidden = true; $('#kFail').hidden = true; startTurn(); };
 $('#bQuit').onclick = () => { battle = null; $('#battleBar').hidden = true; $('#battleResult').hidden = true; player.pause(); };
 function showResults() {
-  $('#battleBar').hidden = true;
+  $('#battleBar').hidden = true; $('#bTourCode').hidden = !tourSolo;
+  if (battle.mode === 'torneo') return tourResults();
+  if (tourSolo) $('#bShare').hidden = true;
   const r = battle.all; const relay = battle.mode === 'relevo'; relayResumeAt = 0;
   $('#bRanking').innerHTML = r.map((p, i) => `<li class="${i === 0 ? 'win' : ''}"><span>${i + 1}. ${esc(p.name)}</span><strong>${relay ? `${p.score} líneas · ${p.fails} X` : p.score + ' %'}</strong></li>`).join('');
-  $('#bShare').hidden = relay;
+  $('#bShare').hidden = relay || !!tourSolo;
   $('#bWinner').textContent = r.length > 1 && r[0].score === r[1].score ? 'Empate' : `Gana ${r[0].name}`;
   $('#battleResult').hidden = false;
 }
@@ -3285,6 +3338,7 @@ $('#bShare').onclick = async () => {
 // Al abrir un enlace de reto
 let pendingChallenge = null;
 function checkChallenge() {
+  if (checkTourLink()) return;
   const m = location.hash.match(/#reto=([\w-]+)/); if (!m) return;
   const c = decodeChallenge(m[1]); history.replaceState(null, '', location.pathname);
   if (!c) return toast('El enlace del reto no es válido');
@@ -3302,6 +3356,145 @@ $('#chAccept').onclick = async () => {
   show('karaoke'); openBattleDlg();
 };
 $('#chDismiss').onclick = () => { $('#challengeBanner').hidden = true; pendingChallenge = null; };
+
+
+// =====================================================================
+// 3.5: torneo de karaoke por equipos, hasta 8 contra 8, con eliminación
+// =====================================================================
+const TEAM_SIZE = 8;
+function fillTeams() {
+  for (const [list, team] of [['#bTeamAList', 'A'], ['#bTeamBList', 'B']]) {
+    const box = $(list); if (box.children.length) continue;
+    box.innerHTML = Array.from({ length: TEAM_SIZE }, (_, i) => `<input maxlength="24" placeholder="${team === 'A' ? 'Rojo' : 'Azul'} ${i + 1}" aria-label="Equipo ${team}, jugador ${i + 1}">`).join('');
+  }
+}
+function battleModeUI() {
+  const tour = $('#bModeTour').checked;
+  $('#bTour').hidden = !tour; $('#bPlayers').hidden = tour; $('#bAddRow').hidden = tour;
+  if (tour) fillTeams();
+}
+for (const id of ['#bModeTurns', '#bModeRelay', '#bModeTour']) $(id).addEventListener('change', battleModeUI);
+function teamNames(list) {
+  const inputs = [...$(list).querySelectorAll('input')];
+  const typed = inputs.map(x => x.value.trim()).filter(Boolean);
+  return typed.length ? typed : inputs.map(x => x.placeholder);   // si no escribes nada, juegan los 8 con nombre de ejemplo
+}
+let tourSolo = null, testScore = null;   // jugador que canta su turno en su propio móvil
+function startTour() {
+  const a = teamNames('#bTeamAList'), b = teamNames('#bTeamBList');
+  if (a.length < 2 || b.length < 2) { $('#battleDlg').showModal(); return toast(tr('Hace falta un mínimo de 2 personas por equipo')); }
+  const t = new Tournament(current, a, b, { win: $('#bTourWin').value, remote: $('#bTourWhere').value === 'cada', names: [$('#bTeamA').value.trim() || 'Equipo Rojo', $('#bTeamB').value.trim() || 'Equipo Azul'] });
+  battle = t; tourSolo = null; pendingChallenge = null; $('#battleResult').hidden = true;
+  window.__tourLast = t;
+  if (t.remote) return openTourDlg();
+  openTourDlg(`${tr('Empieza el torneo')}: ${t.teamNames[0]} ${tr('contra')} ${t.teamNames[1]}. ${tr('Canta primero')} ${t.current.name}.`);
+}
+function tourBoard(t) {
+  return [0, 1].map(team => `<div class="tour-team t${team}"><h4>${esc(t.teamNames[team])} <span>${t.players.filter(p => p.team === team).reduce((s, p) => s + p.total, 0)} pts</span></h4><ul>${t.players.filter(p => p.team === team).map(p => `<li class="${p.out ? 'out' : ''}${p === t.current && !t.done ? ' on' : ''}"><span>${esc(p.name)}</span><b>${p.out ? `${tr('fuera')} R${p.out}` : p.score != null ? p.score + ' %' : '-'}</b></li>`).join('')}</ul></div>`).join('');
+}
+function openTourDlg(msg) {
+  const t = battle; if (!t || t.mode !== 'torneo') return;
+  $('#tourTitle').textContent = `${tr('Torneo')} · ${t.done ? tr('Terminado') : tr(t.roundName)}`;
+  const left = `${t.alive(0).length} ${tr('contra')} ${t.alive(1).length}`;
+  $('#tourInfo').textContent = msg || (t.done ? '' : `${tr(t.roundName)}: ${left}. ${t.round < 4 ? tr('Al acabar la ronda caen los 2 que menos puntos saquen de cada equipo.') : tr('Final: los que quedan cantan una vez más.')}`);
+  $('#tourTeams').innerHTML = tourBoard(t);
+  $('#tourRemote').hidden = !t.remote || t.done; $('#tourLocalRow').hidden = t.remote && !t.done;
+  $('#tourGo').textContent = t.done ? tr('Ver el resultado') : `${tr('Le toca a')} ${t.current.name}`;
+  if (t.remote && !t.done) paintTourRows();
+  if (!$('#tourDlg').open) $('#tourDlg').showModal();
+}
+function tourLink(t, p) { return `${location.origin}${location.pathname}#torneo=${encodeTourTurn({ song: t.song, id: t.id, round: t.round, name: p.name })}`; }
+function paintTourRows() {
+  const t = battle;
+  $('#tourRows').innerHTML = t.order.map((p, i) => `<div class="tour-row t${p.team}"><span class="tour-name">${esc(p.name)}</span><button type="button" class="btn small" data-tsend="${i}">${tr('Mandar canción')}</button><input data-tcode="${i}" inputmode="text" placeholder="RT-... o 0-100" aria-label="${tr('Código o puntuación de')} ${esc(p.name)}" value="${p.score != null ? p.score : ''}"></div>`).join('');
+}
+$('#tourRows').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tsend]'); if (!b) return;
+  const t = battle, p = t.order[+b.dataset.tsend], url = tourLink(t, p);
+  const text = `${p.name}, ${tr('te toca cantar')} "${t.song.title}" ${tr('en el torneo de RITMO')} (${tr(t.roundName)}). ${tr('Cuando acabes, mándame el código que te salga.')}`;
+  if (navigator.share) { try { await navigator.share({ title: tr('Torneo de karaoke'), text, url }); return; } catch (err) { if (err.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast(tr('Enlace copiado: mándaselo')); } catch { prompt(tr('Copia este enlace y mándaselo'), url); }
+});
+function readTourValue(v, t, p) {
+  v = String(v || '').trim(); if (!v) return null;
+  if (/^\d{1,3}$/.test(v)) return Math.min(100, +v);
+  const c = decodeTourScore(v);
+  if (!c) { toast(tr('Ese código no es válido')); return null; }
+  if (c.id !== t.id || c.round !== t.round) { toast(`${tr('El código de')} ${c.name} ${tr('es de otra ronda o de otro torneo')}`); return null; }
+  return c.score;
+}
+$('#tourRoundDone').onclick = () => {
+  const t = battle; const vals = [];
+  for (const [i, p] of t.order.entries()) {
+    const v = readTourValue($(`[data-tcode="${i}"]`).value, t, p);
+    if (v == null) { $(`[data-tcode="${i}"]`).focus(); return toast(`${tr('Falta la puntuación de')} ${p.name}`); }
+    vals.push(v);
+  }
+  for (const v of vals) t.record(v);
+  afterTourRound();
+};
+function afterTourRound() {
+  const t = battle;
+  if (t.done) { openTourDlg(); return; }
+  const out = t.lastOut.map(p => p.name).join(', ');
+  openTourDlg(out ? `${tr('Quedan eliminados')}: ${out}. ${tr('Ahora')}: ${tr(t.roundName)}.` : '');
+}
+$('#tourGo').onclick = async () => {
+  $('#tourDlg').close();
+  if (battle?.done) return showResults();
+  if (!(await ensureMic())) return;
+  tourStartTurn();
+};
+$('#tourQuit').onclick = () => { $('#tourDlg').close(); battle = null; $('#battleBar').hidden = true; player.pause(); };
+function tourStartTurn() {
+  const t = battle; $('#battleBar').hidden = false; $('#bRelay').hidden = true; $('#bEnd').textContent = tr('Terminar turno');
+  $('#bTurn').textContent = `${tr(t.roundName)} · ${t.teamNames[t.current.team]}: ${tr('canta')} ${t.current.name} (${t.pos + 1} ${tr('de')} ${t.order.length})`;
+  scorer.reset(); $('#kScore').textContent = '0 %'; player.currentTime = 0; player.play();
+}
+function tourEndTurn() {
+  const t = battle, p = t.current, round = t.round;
+  t.record(testScore ?? scorer.value); testScore = null; player.pause(); $('#battleBar').hidden = true;
+  if (t.done || t.round !== round) return afterTourRound();
+  openTourDlg(`${p.name}: ${p.score} %. ${tr('Pasa el móvil a')} ${t.current.name}.`);
+}
+function tourResults() {
+  const t = battle, w = t.winner;
+  $('#bRanking').innerHTML = t.all.map((p, i) => `<li class="${(w.kind === 'equipo' ? p.team === w.team : p.name === w.name) && !p.out ? 'win' : ''}"><span>${i + 1}. ${esc(p.name)} <small>${esc(t.teamNames[p.team])}</small></span><strong>${p.out ? `${tr('ronda')} ${p.out}` : `${tr('final')} ${p.score} %`}</strong></li>`).join('');
+  $('#bShare').hidden = true;
+  const tf = t.teamFinal;
+  $('#bWinner').textContent = w.tie ? tr('Empate') : w.kind === 'equipo' ? `${tr('Gana')} ${w.name} (${tf[w.team]} ${tr('contra')} ${tf[1 - w.team]})` : `${tr('Gana')} ${w.name} (${t.teamNames[w.team]})`;
+  $('#battleResult').hidden = false; show('karaoke');
+}
+// Jugador que recibe el enlace: canta en su móvil y devuelve un código
+function checkTourLink() {
+  const m = location.hash.match(/#torneo=([\w-]+)/); if (!m) return false;
+  const c = decodeTourTurn(m[1]); history.replaceState(null, '', location.pathname);
+  if (!c) { toast(tr('El enlace del torneo no es válido')); return true; }
+  tourSolo = c;
+  $('#chText').textContent = `${tr('Te toca cantar')} "${c.song.title}"${c.song.artist ? ` ${tr('de')} ${c.song.artist}` : ''} ${tr('en el torneo')} (${c.round >= 4 ? tr('Final') : `${tr('Ronda')} ${c.round}`}). ${tr('Juegas como')} ${c.name}.`;
+  pendingChallenge = { song: c.song, results: [], tour: true };
+  $('#challengeBanner').hidden = false;
+  return true;
+}
+const _chAccept = $('#chAccept').onclick;
+$('#chAccept').onclick = async () => {
+  if (!tourSolo) return _chAccept();
+  $('#challengeBanner').hidden = true;
+  const song = tourSolo.song;
+  if (song.stream || song.videoId) await playQueue([song], 0).then(() => player.pause());
+  else { const m = await matchTrack(song, fetch, srcOpts()); if (m) { await playQueue([m], 0); player.pause(); } else return toast(tr('No encuentro esa canción')); }
+  show('karaoke'); pendingChallenge = null;
+  startBattle(new Battle(current, [tourSolo.name]));
+};
+$('#bTourCode').onclick = async () => {
+  if (!tourSolo || !battle?.all?.[0]) return;
+  const code = encodeTourScore({ id: tourSolo.id, round: tourSolo.round, name: tourSolo.name, score: battle.all[0].score });
+  $('#bLink').value = code;
+  const text = `${tr('Mi código del torneo')}: ${code}`;
+  if (navigator.share) { try { await navigator.share({ title: tr('Torneo de karaoke'), text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(code); toast(tr('Código copiado: mándaselo al organizador')); } catch { prompt(tr('Copia este código'), code); }
+};
+window.__cmTour = { get t() { return battle?.mode === 'torneo' ? battle : null; }, get solo() { return tourSolo; }, enc: encodeTourScore, link: (i) => tourLink(battle, battle.order[i]) };
 
 // ---------- Arranque ----------
 function netState() { $('#netState').textContent = navigator.onLine ? 'En línea' : 'Sin conexión'; }
@@ -4277,6 +4470,7 @@ $('#moreDlg .more-grid').onclick = e => {
   if (g === 'wrap') return openWrap();
   if (g === 'streaks') return openStreaks();
   if (g === 'premium') return openPremium();
+  if (g === 'pet') return openPet();
   if (g === 'podcasts' || g === 'live') { show('home'); homeFilter = g; applyHomeFilter(); return; }
   show(g);
 };
@@ -4404,3 +4598,194 @@ $('#premBuy').onclick = () => toast('El pago todavía no está activo. De moment
 $('#premToStreaks').onclick = () => { $('#premiumDlg').close(); openStreaks(); };
 paintPremium();
 window.__cmPrem = { get premium() { return premium; }, set premium(v) { premium = v; savePremium(); }, isPremium, grantPremium, redeemCode, openStreaks, openPremium, claimPrize, get chips() { return chipsSt; }, set chips(v) { chipsSt = v; ls.set('cm_chips', v); }, set streak(v) { streak = v; ls.set('cm_streak', v); } };
+
+
+// ---------- 3.5: serenata de cumpleaños de PATRYCK ----------
+const bdayCfg = () => ls.get('cm_bday', null);   // { day, month }
+const bdayToInput = c => c ? `2000-${String(c.month).padStart(2, '0')}-${String(c.day).padStart(2, '0')}` : '';
+function setBday(v) {
+  const m = String(v || '').match(/^\d{4}-(\d{2})-(\d{2})$/);
+  ls.set('cm_bday', m ? { month: +m[1], day: +m[2] } : null);
+  $('#profileBday').value = $('#setBday').value = bdayToInput(bdayCfg());
+  if (m) toast(tr('Apuntado. Ese día PATRYCK te canta al abrir la app'));
+  checkBirthday();
+}
+$('#profileBday').value = $('#setBday').value = bdayToInput(bdayCfg());
+$('#profileBday').onchange = e => setBday(e.target.value);
+$('#setBday').onchange = e => setBday(e.target.value);
+let bdayAudio = null, bdayStop = null;
+function confetti(box, n = 60) {
+  const cols = ['#f72585', '#ffd166', '#4cc9f0', '#a855f7', '#80ed99'];
+  box.innerHTML = Array.from({ length: n }, () => `<i style="left:${Math.random() * 100}%;background:${cols[Math.floor(Math.random() * cols.length)]};animation-duration:${2.5 + Math.random() * 2.5}s;animation-delay:${Math.random() * 1.5}s"></i>`).join('');
+}
+function openBirthday(test = false) {
+  const name = profile?.name || '';
+  $('#bdayTitle').textContent = `${tr('¡Feliz cumpleaños')}${name ? ', ' + name : ''}!`;
+  $('#bdayText').textContent = test ? tr('Así sonará el día de tu cumpleaños.') : tr('PATRYCK te ha preparado una serenata. ¿Te la canta ahora?');
+  $('#bdayLyr').hidden = true; $('#bdayLater').hidden = test; $('#bdayNo').hidden = test;
+  confetti($('#bdayDlg .bday-confetti'));
+  if (!$('#bdayDlg').open) $('#bdayDlg').showModal();
+}
+async function singBirthday() {
+  const name = profile?.name || '';
+  const lines = birthdayLyrics(name), box = $('#bdayLyr');
+  box.hidden = false; box.innerHTML = `<span>${esc(tr('Atención...'))}</span>`;
+  const wasPlaying = !player.paused; if (wasPlaying) player.pause();
+  pSpeak(`${tr('¡Feliz cumpleaños')}${name ? ', ' + name : ''}! ${tr('Esta va por ti')}.`);
+  await new Promise(r => setTimeout(r, 2600));
+  const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC(); bdayAudio = ctx;
+  const beat = 0.6; let t0 = ctx.currentTime + 0.1, t = t0;
+  const master = ctx.createGain(); master.gain.value = 0.22; master.connect(ctx.destination);
+  const starts = [];
+  BIRTHDAY_TUNE.forEach(([f, b], i) => {
+    starts[i] = t - t0;
+    for (const [mul, type, vol] of [[1, 'triangle', 1], [2, 'sine', 0.25]]) {
+      const o = ctx.createOscillator(), gn = ctx.createGain(); o.type = type; o.frequency.value = f * mul;
+      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + 0.03); gn.gain.exponentialRampToValueAtTime(0.001, t + b * beat * 0.95);
+      o.connect(gn); gn.connect(master); o.start(t); o.stop(t + b * beat);
+    }
+    t += b * beat;
+  });
+  const timers = BIRTHDAY_LINES_AT.map((ni, li) => setTimeout(() => { box.innerHTML = `<span>${esc(lines[li])}</span>`; }, starts[ni] * 1000 + 100));
+  const end = setTimeout(() => {
+    box.innerHTML = `<span>${esc(tr('¡Que cumplas muchos más!'))}</span>`; confetti($('#bdayDlg .bday-confetti'), 80);
+    pSpeak(tr('¡Que cumplas muchos más! Y ahora, a celebrarlo con música.'));
+    try { ctx.close(); } catch { }
+    if (wasPlaying) setTimeout(() => player.play()?.catch?.(() => { }), 3500);
+  }, (t - t0) * 1000 + 400);
+  bdayStop = () => { timers.forEach(clearTimeout); clearTimeout(end); try { ctx.close(); } catch { } };
+  window.__bdaySung = (window.__bdaySung || 0) + 1;
+  const y = new Date().getFullYear(); const st = ls.get('cm_bday_state', {}); if (isBirthday(bdayCfg())) ls.set('cm_bday_state', { ...st, year: y, done: true });
+}
+$('#bdaySing').onclick = () => singBirthday();
+$('#bdayLater').onclick = () => { ls.set('cm_bday_state', { year: new Date().getFullYear(), snoozeUntil: Date.now() + 2 * 36e5 }); $('#bdayDlg').close(); toast(tr('Vale, te la canto dentro de 2 horas')); };
+$('#bdayNo').onclick = () => { ls.set('cm_bday_state', { year: new Date().getFullYear(), done: true }); $('#bdayDlg').close(); toast(tr('De acuerdo. ¡Feliz cumpleaños igualmente!')); };
+$('#bdayDlg').addEventListener('close', () => bdayStop?.());
+$('#bdayTry').onclick = () => openBirthday(true);
+function checkBirthday() { if (serenadeDue(bdayCfg(), ls.get('cm_bday_state', {}))) setTimeout(() => { if (!document.querySelector('dialog[open]')) openBirthday(false); }, 1500); }
+checkBirthday();
+setInterval(() => { if (!document.hidden && !$('#bdayDlg').open) checkBirthday(); }, 10 * 60e3);
+window.__cmBday = { openBirthday, singBirthday, checkBirthday };
+
+// ---------- 3.5: mascota virtual ----------
+let pet = ls.get('cm_pet', null);   // { type, name, born, fedAt, pettedAt, show }
+const savePet = () => ls.set('cm_pet', pet);
+let petBubbleT = 0;
+function petSay(text, ms = 3500) { const b = $('#petBubble'); b.textContent = text; b.hidden = false; clearTimeout(petBubbleT); petBubbleT = setTimeout(() => { b.hidden = true; }, ms); }
+function paintPet() {
+  const box = $('#petBox'), playing = document.documentElement.classList.contains('is-playing');
+  const mood = petMood(pet, Date.now(), playing);
+  box.hidden = !pet || pet.show === false || document.body.classList.contains('np-open');
+  if (pet) { box.querySelector('.pet-svg').innerHTML = petSVG(pet.type, mood); box.setAttribute('aria-label', pet.name || PETS[pet.type]?.name || 'Mascota'); }
+  $('#petCardState').textContent = pet ? `${pet.name || PETS[pet.type].name} · ${PETS[pet.type].name}` : tr('Elige un animal, ponle nombre y te acompaña mientras escuchas música.');
+  if ($('#petDlg').open) paintPetDlg();
+}
+function paintPetDlg() {
+  const cur = pet?.type || 'gato';
+  $('#petPick').innerHTML = Object.entries(PETS).map(([k, p]) => `<button type="button" data-pet="${k}" class="${k === cur ? 'on' : ''}"><span class="mini">${petSVG(k, 'feliz')}</span>${esc(tr(p.name))}</button>`).join('');
+  $('#petBig').innerHTML = petSVG(cur, petMood(pet || { born: Date.now() }, Date.now(), true));
+  if (document.activeElement !== $('#petName')) $('#petName').value = pet?.name || '';
+  const hunger = pet ? petHunger(pet) : 0;
+  $('#petStats').textContent = pet ? `${tr('Hambre')}: ${hunger}% · ${tr('Con contigo desde')} ${new Date(pet.born).toLocaleDateString()}` : tr('Elige un animal y escribe su nombre.');
+  $('#petShow').checked = pet?.show !== false;
+  $('#petRemove').hidden = !pet;
+}
+function openPet() { paintPetDlg(); $('#petDlg').showModal(); }
+$('#petOpen').onclick = openPet;
+$('#petPick').onclick = e => {
+  const b = e.target.closest('[data-pet]'); if (!b) return;
+  const name = $('#petName').value.trim();
+  pet = { ...(pet || { born: Date.now(), fedAt: Date.now() }), type: b.dataset.pet, name: name || pet?.name || '', show: pet?.show !== false };
+  savePet(); paintPet(); paintPetDlg();
+  if (!pet.name) setTimeout(() => $('#petName').focus(), 50);
+};
+$('#petName').oninput = e => { if (!pet) pet = { type: 'gato', born: Date.now(), fedAt: Date.now(), show: true }; pet.name = e.target.value.trim().slice(0, 16); savePet(); paintPet(); };
+$('#petFeed').onclick = () => { if (!pet) return toast(tr('Primero elige tu mascota')); pet.fedAt = Date.now(); pet.pettedAt = Date.now(); savePet(); paintPet(); petSay(petPhrase(pet, 'comida')); toast(`${pet.name || tr('Tu mascota')}: ${petPhrase(pet, 'comida')}`); };
+$('#petPlay').onclick = () => { if (!pet) return toast(tr('Primero elige tu mascota')); $('#petDlg').close(); petJump(); petSay(petPhrase(pet, 'toque')); };
+$('#petShow').onchange = e => { if (!pet) return; pet.show = e.target.checked; savePet(); paintPet(); };
+$('#petRemove').onclick = () => { if (!confirm(tr('¿Seguro que quieres quitar la mascota?'))) return; pet = null; savePet(); paintPet(); paintPetDlg(); };
+function petJump() { const b = $('#petBox'); b.classList.remove('jump'); void b.offsetWidth; b.classList.add('jump'); setTimeout(() => b.classList.remove('jump'), 600); }
+$('#petBox').onclick = () => {
+  if (!pet) return; pet.pettedAt = Date.now(); savePet(); petJump();
+  const mood = petMood(pet, Date.now(), document.documentElement.classList.contains('is-playing'));
+  petSay(petPhrase(pet, mood === 'hambre' ? 'hambre' : mood === 'dormido' ? 'dormido' : 'toque')); paintPet();
+};
+// Arrastrarla para ponerla donde quieras
+(() => {
+  const box = $('#petBox'); let drag = null;
+  box.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, l: box.offsetLeft, t: box.offsetTop, moved: false }; box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true; if (drag.moved) { box.style.left = Math.max(0, Math.min(innerWidth - 74, drag.l + dx)) + 'px'; box.style.top = Math.max(0, Math.min(innerHeight - 80, drag.t + dy)) + 'px'; box.style.bottom = 'auto'; } });
+  box.addEventListener('pointerup', e => { if (drag?.moved) { e.preventDefault(); box.addEventListener('click', ev => ev.stopImmediatePropagation(), { once: true, capture: true }); } drag = null; });
+})();
+let petLastSong = null;
+setInterval(() => {
+  if (!pet || document.hidden) return; paintPet();
+  if (current && current.id !== petLastSong && !player.paused) { petLastSong = current.id; if (Math.random() < 0.6) petSay(petPhrase(pet, 'cancion', current.title)); }
+  else if (petHunger(pet) > 70 && Math.random() < 0.05) petSay(petPhrase(pet, 'hambre'));
+}, 4000);
+paintPet();
+window.__cmPet = { get pet() { return pet; }, paintPet, openPet };
+
+// ---------- 3.5: modo fiesta (votar con amigos en el mismo móvil) ----------
+const party = { players: ls.get('cm_party_players', []), mode: null, q: '', options: [], votes: [], turn: 0, used: [], board: {}, tracks: [] };
+function partyShow(sec) { for (const id of ['partyPlayers', 'partyVote', 'partyResult']) $('#' + id).hidden = id !== sec; }
+function paintPartyPlayers() {
+  $('#partyList').innerHTML = party.players.map((n, i) => `<span class="chip">${esc(n)}<button type="button" data-del="${i}" aria-label="Quitar">x</button></span>`).join('') || `<span class="hint">${esc(tr('Todavía no hay nadie'))}</span>`;
+}
+function openParty() { partyShow('partyPlayers'); paintPartyPlayers(); $('#partyMsg').textContent = ''; $('#partyDlg').showModal(); }
+const partyAdd = () => { const n = $('#partyName').value.trim().slice(0, 16); if (!n) return; if (party.players.includes(n)) return toast(tr('Ese nombre ya está')); party.players.push(n); ls.set('cm_party_players', party.players); $('#partyName').value = ''; paintPartyPlayers(); $('#partyName').focus(); };
+$('#partyAdd').onclick = partyAdd;
+$('#partyName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); partyAdd(); } });
+$('#partyList').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; party.players.splice(+b.dataset.del, 1); ls.set('cm_party_players', party.players); paintPartyPlayers(); };
+const PARTY_GAMES = { guess: 'Adivina la canción', echo: 'Eco musical', rain: 'Lluvia de notas', pitch: 'Canta la nota', beat: 'Al ritmo' };
+function partyRound(mode) {
+  if (party.players.length < 2) { $('#partyMsg').textContent = tr('Hacen falta al menos 2 personas para votar.'); return; }
+  party.mode = mode; party.votes = []; party.turn = 0;
+  if (mode === 'who') { party.q = pickQuestion(party.used); party.used.push(party.q); party.options = [...party.players]; }
+  if (mode === 'sing') { party.q = tr('¿Quién canta mejor?'); party.options = [...party.players]; }
+  if (mode === 'song') {
+    const pool = [...(queue || []), ...(lastResults || [])].filter(t => t && !t.missing);
+    const seen = new Set(), pick = [];
+    for (const t of pool.sort(() => Math.random() - 0.5)) { if (seen.has(t.id)) continue; seen.add(t.id); pick.push(t); if (pick.length === 4) break; }
+    if (pick.length < 2) { $('#partyMsg').textContent = tr('Busca canciones o pon una lista antes, para tener entre qué votar.'); return; }
+    party.tracks = pick; party.q = tr('¿Qué canción suena ahora?'); party.options = pick.map(t => `${t.title}${t.artist ? ' - ' + t.artist : ''}`);
+  }
+  if (mode === 'game') { party.q = tr('¿A qué minijuego jugamos?'); party.options = Object.values(PARTY_GAMES).map(tr); }
+  partyNextTurn();
+}
+function partyNextTurn() {
+  partyShow('partyVote'); $('#partyQ').textContent = party.q;
+  $('#partyWho').textContent = party.players[party.turn]; $('#partyTurn').hidden = false; $('#partyOpts').hidden = true;
+  $('#partyProg').textContent = `${tr('Votos')}: ${party.votes.length} ${tr('de')} ${party.players.length}`;
+}
+$('#partyReady').onclick = () => {
+  $('#partyTurn').hidden = true; $('#partyOpts').hidden = false;
+  const me = party.players[party.turn];
+  $('#partyOpts').innerHTML = party.options.map((o, i) => ((party.mode === 'who' || party.mode === 'sing') && o === me && party.players.length > 2) ? '' : `<button type="button" class="btn" data-vote="${i}">${esc(o)}</button>`).join('');
+};
+$('#partyOpts').onclick = e => {
+  const b = e.target.closest('[data-vote]'); if (!b) return;
+  party.votes.push(+b.dataset.vote); party.turn++;
+  if (party.turn < party.players.length) partyNextTurn(); else partyResults();
+};
+function partyResults() {
+  const r = tallyVotes(party.options, party.votes);
+  partyShow('partyResult'); $('#partyRQ').textContent = party.q;
+  const order = party.options.map((o, i) => i).sort((a, b) => r.count[b] - r.count[a]);
+  $('#partyBars').innerHTML = order.map(i => `<div class="bar ${r.winners.includes(i) ? 'win' : ''}"><i style="width:${r.pct[i]}%"></i><span><b>${esc(party.options[i])}</b><em>${r.count[i]} ${r.count[i] === 1 ? tr('voto') : tr('votos')}</em></span></div>`).join('');
+  const wn = r.winners.map(i => party.options[i]);
+  $('#partyWin').textContent = !wn.length ? tr('Nadie ha votado') : wn.length > 1 ? `${tr('Empate')}: ${wn.join(' y ')}` : party.mode === 'who' ? `${wn[0]}, ${tr('¡te ha tocado!')}` : party.mode === 'sing' ? `${tr('Canta mejor')}: ${wn[0]}` : `${tr('Gana')}: ${wn[0]}`;
+  if (party.mode === 'who') for (const w of wn) party.board[w] = (party.board[w] || 0) + 1;
+  if (party.mode === 'sing') { party.voice = party.voice || {}; for (const w of wn) party.voice[w] = (party.voice[w] || 0) + 1; }
+  const board = Object.entries(party.board).sort((a, b) => b[1] - a[1]);
+  const voice = Object.entries(party.voice || {}).sort((a, b) => b[1] - a[1]);
+  $('#partyBoard').textContent = [board.length ? `${tr('Marcador de la fiesta')}: ${board.map(([n, c]) => `${n} ${c}`).join(' · ')}` : '', voice.length ? `${tr('Mejor voz')}: ${voice.map(([n, c]) => `${n} ${c}`).join(' · ')}` : ''].filter(Boolean).join(' | ');
+  const act = $('#partyAction'); act.hidden = true;
+  if (wn.length && party.mode === 'song') { act.hidden = false; act.textContent = tr('Poner la ganadora'); act.onclick = () => { const t = party.tracks[r.winners[Math.floor(Math.random() * r.winners.length)]]; playQueue([t, ...party.tracks.filter(x => x !== t)], 0); toast(`${tr('Suena')}: ${t.title}`); }; }
+  if (wn.length && party.mode === 'game') { act.hidden = false; act.textContent = tr('Jugar a la ganadora'); act.onclick = () => { const key = Object.keys(PARTY_GAMES)[r.winners[0]]; $('#partyDlg').close(); show('games'); document.querySelector(`#gameMenu [data-game="${key}"]`)?.click(); }; }
+  window.__partyLast = { r, winners: wn };
+}
+$('#partyDlg').addEventListener('click', e => { const b = e.target.closest('[data-pmode]'); if (b) partyRound(b.dataset.pmode); });
+$('#partyAgain').onclick = () => partyRound(party.mode);
+$('#partyBack').onclick = () => { partyShow('partyPlayers'); paintPartyPlayers(); };
+window.__cmParty = { party, openParty, partyRound };

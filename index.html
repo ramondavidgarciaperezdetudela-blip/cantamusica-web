@@ -285,6 +285,7 @@
       <button class="game-card" data-game="echo"><span class="g-ico g2"></span><strong>Eco musical</strong><span>Repite la melodía, cada vez más larga.</span><em id="best-echo"></em></button>
       <button class="game-card" data-game="rain"><span class="g-ico g3"></span><strong>Lluvia de notas</strong><span>Toca las notas cuando lleguen a la línea.</span><em id="best-rain"></em></button>
       <button class="game-card" data-game="pitch"><span class="g-ico g4"></span><strong>Canta la nota</strong><span>Afina con tu voz la nota que aparece.</span><em id="best-pitch"></em></button>
+      <button class="game-card party-card" data-game="party"><span class="g-ico g6"></span><strong>Modo fiesta</strong><span>Votad con amigos en el mismo móvil: quién es más probable que..., qué canción suena o a qué jugáis.</span><em id="best-party"></em></button>
       <button class="game-card" data-game="beat"><span class="g-ico g5"></span><strong>Al ritmo</strong><span>Toca a tiempo con los golpes de la música que suena.</span><em id="best-beat"></em></button>
     </div>
     <div id="gameArea" class="game-area" hidden>
@@ -336,7 +337,10 @@
       <label class="switch-row"><input type="checkbox" id="uiFull2"> Ver todos los botones abajo (en vez del diseño compacto de la imagen)</label>
       <label class="switch-row"><input type="checkbox" id="coversMove"> Mover también las carátulas de las listas</label>
     </div>
-    <div class="card" id="snowCard"><div class="row between"><div><strong>Nieve cayendo</strong><p class="hint">Copos de nieve que caen por la pantalla. Se puede quitar cuando quieras.</p></div><label class="switch"><input id="snowOn" type="checkbox" aria-label="Nieve cayendo"><span></span></label></div></div>
+    <div class="card" id="snowCard"><div class="row between"><div><strong>Nieve cayendo</strong><p class="hint">Copos de nieve que caen por la pantalla. Se puede quitar cuando quieras.</p></div><label class="switch"><input id="snowOn" type="checkbox" aria-label="Nieve cayendo"><span></span></label></div>
+      <div class="row between"><span>Que se acumule y cubra la pantalla (bórrala con el dedo; con tres dedos se quita toda)</span><label class="switch"><input id="snowPile" type="checkbox" aria-label="Nieve que se acumula"><span></span></label></div></div>
+    <div class="card" id="bdayCard"><div class="row between"><div><strong>Tu cumpleaños</strong><p class="hint">Ese día PATRYCK te canta una serenata al abrir la app. La puedes posponer.</p></div><input id="setBday" type="date" aria-label="Tu cumpleaños"></div><button id="bdayTry" class="btn small">Escuchar la serenata ahora</button></div>
+    <div class="card" id="petCard"><div class="row between"><div><strong>Mascota virtual</strong><p class="hint" id="petCardState">Elige un animal, ponle nombre y te acompaña mientras escuchas música.</p></div><button id="petOpen" class="btn primary">Mi mascota</button></div></div>
     <div class="card"><div class="row between"><div><strong>Aspecto de la app</strong><p class="hint">Tema, fondo, color de las letras e icono.</p></div><button id="setLook" class="btn primary">Cambiar el aspecto</button></div></div>
     <div class="card" id="startCard">
       <h3>Al abrir la app</h3>
@@ -459,7 +463,7 @@
     <div id="battleResult" class="card result" hidden>
       <h3 id="bWinner"></h3>
       <ol id="bRanking" class="ranking"></ol>
-      <div class="row center"><button id="bShare" class="btn primary">Retar a un amigo</button><button id="bAgain" class="btn" onclick="document.getElementById('battleBtn').click()">Revancha</button></div>
+      <div class="row center"><button id="bShare" class="btn primary">Retar a un amigo</button><button id="bAgain" class="btn" onclick="document.getElementById('battleBtn').click()">Revancha</button><button id="bTourCode" class="btn primary" hidden>Enviar mi código al organizador</button></div>
       <input id="bLink" readonly aria-label="Enlace del reto" placeholder="El enlace del reto aparecerá aquí">
     </div>
     <div id="kFail" class="kfail" hidden role="alert"><span class="kfail-x" aria-hidden="true">X</span><strong id="kFailTxt"></strong></div>
@@ -701,6 +705,7 @@
     <button data-go="dj"><b>Sala DJ</b><span>Platos y fusión</span></button>
     <button data-go="karaoke"><b>Karaoke</b><span>Canta con la letra</span></button>
     <button data-go="streaks" class="go-streak"><b>Rachas</b><span>Premios cada 60 días</span></button>
+    <button data-go="pet" class="go-pet"><b>Mascota</b><span>Elige la tuya y ponle nombre</span></button>
     <button data-go="premium" class="go-prem"><b>Premium</b><span>Gratis con racha o fichas</span></button>
     <button data-go="wrap"><b>Tu resumen</b><span>Tu año y tus meses</span></button>
     <button data-go="podcasts"><b>Podcasts</b><span>Episodios completos</span></button>
@@ -723,6 +728,7 @@
   <div class="sheet-head"><h3>Tu perfil</h3><form method="dialog"><button class="btn small" value="cancel">Listo</button></form></div>
   <div class="profile-row"><button id="profilePic" type="button" class="avatar big" aria-label="Cambiar tu foto"><img id="profileImg" alt="" hidden><span id="profileIni">C</span></button><div><input id="profileName" maxlength="20" placeholder="Tu nombre" aria-label="Tu nombre"><p class="hint">Sale en el saludo de Inicio y en el ranking. Se queda solo en tu móvil.</p></div></div>
   <div class="row"><button id="profilePhoto" type="button" class="btn primary">Cambiar la foto</button><button id="profileNoPhoto" type="button" class="btn">Quitar la foto</button></div>
+  <label class="bday-row"><span>Tu cumpleaños (PATRYCK te canta ese día)</span><input id="profileBday" type="date" aria-label="Tu cumpleaños"></label>
 </dialog>
 <dialog id="bkWhereDlg" class="sheet bk-where-dlg" aria-label="Dónde guardar la copia">
   <h3>¿Dónde guardo tu copia?</h3>
@@ -737,6 +743,51 @@
   <p id="bkWhereMsg" class="hint"></p>
   <div class="row"><button id="bkWhereClose" class="btn">Cerrar</button></div>
 </dialog>
+<dialog id="bdayDlg" class="sheet bday-dlg" aria-label="Feliz cumpleaños">
+  <div class="bday-confetti" aria-hidden="true"></div>
+  <h3 id="bdayTitle">¡Feliz cumpleaños!</h3>
+  <p id="bdayText" class="hint">PATRYCK te ha preparado una serenata.</p>
+  <div id="bdayLyr" class="bday-lyr" hidden></div>
+  <div class="row wrap"><button id="bdaySing" class="btn primary">Cántamela</button><button id="bdayLater" class="btn">Luego (en 2 horas)</button><button id="bdayNo" class="btn small">Este año no</button></div>
+</dialog>
+<dialog id="petDlg" class="sheet pet-dlg" aria-label="Tu mascota">
+  <div class="sheet-head"><h3>Tu mascota</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
+  <div class="pet-hero"><div id="petBig" class="pet-big"></div><div><input id="petName" maxlength="16" placeholder="¿Cómo se llama?" aria-label="Nombre de la mascota"><p id="petStats" class="hint"></p></div></div>
+  <p class="hint">Elige tu animal:</p>
+  <div id="petPick" class="pet-pick"></div>
+  <div class="row wrap"><button id="petFeed" class="btn primary">Dar de comer</button><button id="petPlay" class="btn">Jugar</button><label class="check"><input id="petShow" type="checkbox" checked> Verla en la pantalla</label></div>
+  <button id="petRemove" class="btn small">Quitar la mascota</button>
+</dialog>
+<dialog id="partyDlg" class="sheet party-dlg" aria-label="Modo fiesta">
+  <div class="sheet-head"><h3>Modo fiesta</h3><form method="dialog"><button class="btn small">Salir</button></form></div>
+  <section id="partyPlayers">
+    <p class="hint">Apuntad a todos los que vais a votar. Luego os pasáis el móvil y cada uno vota en secreto.</p>
+    <div class="row"><input id="partyName" maxlength="16" placeholder="Nombre" aria-label="Nombre del jugador"><button id="partyAdd" class="btn">Añadir</button></div>
+    <div id="partyList" class="party-list"></div>
+    <p class="hint">¿A qué votáis?</p>
+    <div class="party-modes">
+      <button class="btn primary" data-pmode="who">¿Quién es más probable que...?</button>
+      <button class="btn" data-pmode="sing">¿Quién canta mejor?</button>
+      <button class="btn" data-pmode="song">Votar la siguiente canción</button>
+      <button class="btn" data-pmode="game">Votar a qué minijuego jugamos</button>
+    </div>
+    <p id="partyMsg" class="hint"></p>
+  </section>
+  <section id="partyVote" hidden>
+    <p id="partyQ" class="party-q"></p>
+    <div id="partyTurn" class="party-turn"><p>Le toca votar a <b id="partyWho"></b></p><p class="hint">Que nadie más mire la pantalla.</p><button id="partyReady" class="btn primary">Estoy listo, enséñame las opciones</button></div>
+    <div id="partyOpts" class="party-opts" hidden></div>
+    <p id="partyProg" class="hint"></p>
+  </section>
+  <section id="partyResult" hidden>
+    <p id="partyRQ" class="party-q"></p>
+    <div id="partyBars" class="party-bars"></div>
+    <p id="partyWin" class="party-win"></p>
+    <div id="partyBoard" class="party-board"></div>
+    <div class="row wrap"><button id="partyAgain" class="btn primary">Otra ronda</button><button id="partyAction" class="btn" hidden></button><button id="partyBack" class="btn">Cambiar de juego</button></div>
+  </section>
+</dialog>
+<div id="petBox" class="pet-box" hidden role="button" tabindex="0" aria-label="Tu mascota"><div class="pet-bubble" id="petBubble" hidden></div><div class="pet-svg"></div></div>
 <dialog id="bgCheckDlg" class="sheet bgcheck-dlg">
   <h3>Música en pequeño y con el móvil bloqueado</h3>
   <p class="hint">Para que RITMO se quede en una ventana pequeña al cambiar de app y siga sonando con el móvil bloqueado, el móvil tiene que dejarlo. Revisa estas dos cosas:</p>
@@ -886,12 +937,35 @@
     <fieldset class="bmode"><legend>Modo de juego</legend>
       <label class="chk"><input type="radio" name="bmode" id="bModeTurns" checked> Por turnos: cada uno canta la canción entera y gana el mejor porcentaje</label>
       <label class="chk"><input type="radio" name="bmode" id="bModeRelay"> Relevo: canta uno hasta que falla una línea (sale una X roja) y sigue el siguiente</label>
+      <label class="chk"><input type="radio" name="bmode" id="bModeTour"> Torneo por equipos (hasta 8 contra 8): en cada ronda caen los 2 peores de cada equipo y la cuarta es la final</label>
       <label class="chk">Fallos permitidos por jugador en el relevo <select id="bLives" aria-label="Fallos permitidos"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label>
     </fieldset>
     <div id="bPlayers"><input placeholder="Jugador 1" aria-label="Jugador 1"><input placeholder="Jugador 2" aria-label="Jugador 2"></div>
-    <div class="row"><button type="button" id="bAddPlayer" class="btn">Añadir jugador</button></div>
+    <div class="row" id="bAddRow"><button type="button" id="bAddPlayer" class="btn">Añadir jugador</button></div>
+    <div id="bTour" class="btour" hidden>
+      <div class="btour-opts">
+        <label>Quién gana <select id="bTourWin" aria-label="Quién gana"><option value="equipo">El equipo con más puntos en la final</option><option value="persona">La persona con más puntos en la final</option></select></label>
+        <label>Dónde se canta <select id="bTourWhere" aria-label="Dónde se canta"><option value="aqui">Todos en este móvil, por turnos</option><option value="cada">Cada uno en su móvil (le mandas la canción y te devuelve un código)</option></select></label>
+      </div>
+      <div class="btour-teams">
+        <fieldset><legend><input id="bTeamA" value="Equipo Rojo" maxlength="20" aria-label="Nombre del primer equipo"></legend><div id="bTeamAList"></div></fieldset>
+        <fieldset><legend><input id="bTeamB" value="Equipo Azul" maxlength="20" aria-label="Nombre del segundo equipo"></legend><div id="bTeamBList"></div></fieldset>
+      </div>
+      <p class="hint">Rondas: 8 → 6 → 4 → 2 y final. Con menos de 8 por equipo también vale: caen 2 por ronda hasta quedar 2. Los huecos vacíos no juegan.</p>
+    </div>
     <div class="row"><button value="cancel" class="btn">Cancelar</button><button id="bStart" class="btn primary">Empezar</button></div>
   </form>
+</dialog>
+<dialog id="tourDlg" class="sheet" aria-label="Torneo de karaoke">
+  <div class="sheet-head"><h3 id="tourTitle">Torneo</h3><button id="tourQuit" class="btn small">Salir</button></div>
+  <p id="tourInfo" class="hint"></p>
+  <div id="tourTeams" class="tour-teams"></div>
+  <div id="tourRemote" hidden>
+    <p class="hint">Manda la canción a cada jugador. Cuando acabe de cantar, su móvil le da un código que empieza por RT-. Pégalo aquí o escribe la puntuación a mano.</p>
+    <div id="tourRows" class="tour-rows"></div>
+    <div class="row"><button id="tourRoundDone" class="btn primary">Cerrar la ronda</button></div>
+  </div>
+  <div class="row" id="tourLocalRow"><button id="tourGo" class="btn primary">Seguir cantando</button></div>
 </dialog>
 <dialog id="sleepDlg">
   <h3>Temporizador de apagado</h3>
