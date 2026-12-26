@@ -1040,3 +1040,33 @@ html.is-playing .pet-box .pet-svg{animation:petDance .55s ease-in-out infinite a
 .acards{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
 .acard{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px}
 .acard-cv{width:150px;border-radius:12px}
+/* 3.7 ideas de la versión de Muse */
+.tv-dlg{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:24px;border:0;background:#05030f;color:#fff;display:none;flex-direction:column;justify-content:center;align-items:center;text-align:center;overflow:hidden}
+.tv-dlg[open]{display:flex}
+.tv-bg{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(40px) brightness(.35);z-index:0}
+.tv-dlg>*:not(.tv-bg){position:relative;z-index:1}
+.tv-song{opacity:.7;font-size:clamp(14px,2.5vw,26px);margin:0 0 3vh}
+.tv-line{margin:1.2vh 0;line-height:1.15;max-width:95vw}
+.tv-prev,.tv-next{font-size:clamp(20px,4vw,48px);opacity:.45}
+.tv-now{font-size:clamp(32px,7.5vw,96px);font-weight:800;text-shadow:0 0 24px #b56bff88}
+.tv-bar{position:absolute!important;bottom:16px;display:flex;gap:10px}
+.car-dlg{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border:0;padding:16px;background:linear-gradient(180deg,#140a35,#05030f);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:space-between;box-sizing:border-box}
+.car-dlg[open]{display:flex}
+.car-top{width:100%;display:flex;justify-content:space-between;align-items:center}
+.car-art{width:min(52vw,260px);aspect-ratio:1;border-radius:20px;object-fit:cover;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.car-title{font-size:clamp(26px,7vw,44px);font-weight:800;margin:8px 0 0;text-align:center;line-height:1.1}
+.car-artist{font-size:clamp(18px,5vw,28px);opacity:.75;margin:4px 0;text-align:center}
+.car-ctrl{display:flex;gap:14px;align-items:center;justify-content:center;width:100%}
+.car-ctrl button{border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;width:min(24vw,110px);height:min(24vw,110px);display:grid;place-items:center}
+.car-ctrl button svg{width:55%;height:55%}
+.car-ctrl #carPlay{background:linear-gradient(135deg,var(--acc,#8b5cf6),var(--acc2,#d946ef));width:min(32vw,150px);height:min(32vw,150px)}
+.car-voice{width:100%;max-width:420px;border:0;border-radius:20px;padding:18px;font-size:22px;font-weight:700;background:rgba(255,255,255,.1);color:#fff}
+.twin-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.twin-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.06)}
+.twin-row.best{background:linear-gradient(90deg,#5b2bd6,#c2338d)}
+.twin-row div{display:flex;flex-direction:column;min-width:0}
+.twin-row em{font-style:normal;font-size:.8rem;opacity:.9}
+.twin-row small{opacity:.75;overflow:hidden;text-overflow:ellipsis}
+.twin-row strong{font-size:1.3rem}
+.paint-cv{width:100%;max-height:60vh;object-fit:contain;border-radius:14px;touch-action:none;background:#120b2e;display:block}
+.g-ico.g7{background:linear-gradient(135deg,#ff7a59,#8b5cf6,#2bd6c4)}

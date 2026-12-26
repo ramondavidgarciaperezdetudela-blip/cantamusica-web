@@ -8,7 +8,7 @@ import { parseCommand, askAI, splitSongs, wikiTopic, wikiAnswer, smallTalk } fro
 import { YTPlayer } from './ytplayer.js';
 import { playlistToXSPF, playlistsToCSV, youTubeListUrls, playlistToCSV, playlistToTXT, playlistToM3U, parseM3U, buildBackup, mergeBackup, readID3 } from './library.js';
 import { Battle, RelayBattle, Tournament, encodeTourTurn, decodeTourTurn, encodeTourScore, decodeTourScore, challengeLink, decodeChallenge, encodeChallenge } from './battle.js';
-import { isBirthday, serenadeDue, BIRTHDAY_TUNE, BIRTHDAY_LINES_AT, birthdayLyrics, PETS, petSVG, petMood, petHunger, petPhrase, pickQuestion, tallyVotes } from './party.js';
+import { isBirthday, serenadeDue, BIRTHDAY_TUNE, BIRTHDAY_LINES_AT, birthdayLyrics, PETS, petSVG, petMood, petHunger, petPhrase, pickQuestion, tallyVotes, chorusStart, tasteCode, readTasteCode, tasteMatch } from './party.js';
 import { parseLRC, activeLineIndex, approxLRC, lineProgress } from './lrc.js';
 import { parsePlaylistFile, parseTextList, parseCSV, importYouTube, importSpotify, spotifyLogin, spotifyHandleRedirect, splitArtistTitle, importFromLink, detectMusicLink } from './importers.js';
 import { store, audioDB } from './db.js';
@@ -2631,6 +2631,7 @@ $('#djBack').onclick = () => show('home');
 // ---------- Letras: en el reproductor, con la pantalla encendida y en la pantalla de bloqueo ----------
 let wakeLock = null, keepOnNow = false;
 function wantsKeepOn() {
+  if ($('#carDlg')?.open || $('#tvDlg')?.open) return true;
   if (!keepOnCfg()) return false;
   return $('#view-karaoke').classList.contains('active') || (!$('#nowPlaying').hidden && npStyle === 'letras');
 }
@@ -2860,7 +2861,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.6';
+window.__cmVersion = '3.7';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -2931,6 +2932,7 @@ let gamePaused = false;
 $('#gameMenu').onclick = e => {
   const b = e.target.closest('[data-game]'); if (!b) return;
   if (b.dataset.game === 'party') return openParty();
+  if (b.dataset.game === 'paint') return openPaint();
   // Solo "Adivina la canción" necesita parar tu música (suenan sus fragmentos); al salir vuelve a sonar
   gamePaused = b.dataset.game === 'guess' && !player.paused;
   if (gamePaused) player.pause();
@@ -3526,6 +3528,132 @@ $('#bTourCode').onclick = async () => {
   try { await navigator.clipboard.writeText(code); toast(tr('Código copiado: mándaselo al organizador')); } catch { prompt(tr('Copia este código'), code); }
 };
 window.__cmTour = { get t() { return battle?.mode === 'torneo' ? battle : null; }, get solo() { return tourSolo; }, enc: encodeTourScore, link: (i) => tourLink(battle, battle.order[i]) };
+
+
+// =====================================================================
+// 3.7: ideas de la versión hecha con Muse, funcionando de verdad
+// =====================================================================
+// ----- Solo estribillos: 30 segundos de cada canción, empezando por el estribillo -----
+let chorusQ = null, chorusAt = -1, chorusFor = null;
+const CHORUS_SECS = 30;
+function startChorus(list) {
+  const i = (list || []).findIndex(t => !t.missing); if (i < 0) return toast(tr('No hay canciones para escuchar'));
+  if (shuffle) setShuffle(false, true);
+  chorusQ = list; chorusFor = null; chorusAt = -1; playQueue(list, i);
+  toast(tr('Solo estribillos: 30 segundos de cada canción'));
+}
+async function seekChorus(t) {
+  let lines = [];
+  try { const l = await getLyrics(t); if (l?.syncedLyrics) lines = parseLRC(l.syncedLyrics); } catch {}
+  if (current?.id !== t.id) return;
+  const c = chorusStart(lines, player.duration || t.duration || 0);
+  chorusAt = c.at; player.currentTime = c.at;
+  window.__cmChorusLast = { id: t.id, ...c };
+}
+setInterval(() => {
+  if (!chorusQ || queue !== chorusQ || !current) { if (chorusQ && queue !== chorusQ) chorusQ = null; return; }
+  if (chorusFor !== current.id) { if (player.paused && !player.hasSource) return; chorusFor = current.id; chorusAt = -1; seekChorus(current); return; }
+  if (chorusAt >= 0 && !player.paused && player.currentTime > chorusAt + CHORUS_SECS) { chorusAt = -1; next(); }
+}, 500);
+$('#resChorus').onclick = () => startChorus(lastResults);
+$('#plChorus').onclick = () => openPl && startChorus(openPl.tracks);
+
+// ----- Letra grande para la tele o para leerla de lejos -----
+let tvTimer = 0;
+async function openTv() {
+  if (!current) return toast(tr('Pon una canción primero'));
+  await loadLyrics();
+  $('#tvBg').style.backgroundImage = `url('${artOf(current)}')`;
+  $('#tvSong').textContent = `${current.artist ? current.artist + ' - ' : ''}${current.title}`;
+  $('#tvDlg').showModal(); updateKeepOn();
+  try { await $('#tvDlg').requestFullscreen?.(); } catch {}
+  clearInterval(tvTimer); tvTimer = setInterval(paintTv, 200); paintTv();
+}
+function paintTv() {
+  if (!$('#tvDlg').open) return clearInterval(tvTimer);
+  const L = lyricLines;
+  $('#tvPlay').textContent = player.paused ? tr('Seguir') : tr('Pausa');
+  if (!L.length) { $('#tvPrev').textContent = ''; $('#tvNext').textContent = ''; $('#tvNow').textContent = tr('Buscando la letra...'); return; }
+  const i = activeLineIndex(L, lyrNow());
+  $('#tvPrev').textContent = L[i - 1]?.text || '';
+  $('#tvNow').textContent = i >= 0 ? (L[i].text || '...') : (L[0]?.text || '');
+  $('#tvNext').textContent = i >= 0 ? (L[i + 1]?.text || '') : (L[1]?.text || '');
+}
+function closeTv() { clearInterval(tvTimer); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); if ($('#tvDlg').open) $('#tvDlg').close(); updateKeepOn(); }
+$('#kTv').onclick = openTv;
+$('#tvClose').onclick = closeTv;
+$('#tvPlay').onclick = () => { player.paused ? player.play() : player.pause(); paintTv(); };
+
+// ----- Modo coche: botones enormes y PATRYCK a mano -----
+let carTimer = 0;
+const PLAY_D = 'M8 5v14l11-7z', PAUSE_D = 'M6 5h4v14H6zm8 0h4v14h-4z';
+function paintCar() {
+  if (!$('#carDlg').open) return clearInterval(carTimer);
+  const t = current;
+  $('#carTitle').textContent = t?.title || tr('Elige una canción');
+  $('#carArtist').textContent = t?.artist || '';
+  const src = t ? artOf(t) : PLACEHOLDER; if ($('#carArt').getAttribute('src') !== src) $('#carArt').src = src;
+  $('#carPlayIco').setAttribute('d', player.paused ? PLAY_D : PAUSE_D);
+}
+function openCar() { $('#carDlg').showModal(); updateKeepOn(); clearInterval(carTimer); carTimer = setInterval(paintCar, 700); paintCar(); }
+$('#carClose').onclick = () => { $('#carDlg').close(); clearInterval(carTimer); updateKeepOn(); };
+$('#carPrev').onclick = () => { prev(); setTimeout(paintCar, 300); };
+$('#carNext').onclick = () => { next(); setTimeout(paintCar, 300); };
+$('#carPlay').onclick = () => { if (!current) { const l = queue?.length ? queue : lastResults; if (l?.length) playQueue(l, 0); return; } player.paused ? player.play() : player.pause(); setTimeout(paintCar, 150); };
+$('#carVoice').onclick = () => $('#patryckBtn').click();
+
+// ----- Gemelo musical con tus amigos -----
+const myArtists = () => summary(statsSt, 'all').artists.map(a => a.name).slice(0, 12);
+let twins = ls.get('cm_twins', []);
+function renderTwin() {
+  const mine = myArtists(), name = $('#twinName').value.trim() || profileName();
+  $('#twinMine').textContent = mine.length ? `${tr('Tus artistas')}: ${mine.slice(0, 5).join(', ')}${mine.length > 5 ? '...' : ''}` : tr('Escucha algo de música para que RITMO conozca tus artistas.');
+  const rows = twins.map((f, i) => ({ ...f, i, ...tasteMatch(mine, f.artists) })).sort((a, b) => b.pct - a.pct);
+  $('#twinList').innerHTML = rows.length ? rows.map((r, k) => `<div class="twin-row${k === 0 && r.pct > 0 ? ' best' : ''}"><div><b>${esc(r.name)}</b>${k === 0 && r.pct > 0 ? `<em>${esc(tr('Tu gemelo musical'))}</em>` : ''}<small>${r.common.length ? `${esc(tr('En común'))}: ${esc(r.common.slice(0, 4).join(', '))}` : esc(tr('Ningún artista en común todavía'))}</small></div><strong>${r.pct} %</strong><button type="button" class="btn small" data-twdel="${r.i}" aria-label="${esc(tr('Quitar'))} ${esc(r.name)}">X</button></div>`).join('') : `<p class="hint">${esc(tr('Todavía no has añadido a nadie.'))}</p>`;
+  window.__twinRows = rows;
+  return name;
+}
+function openTwin() { if (!$('#twinName').value) $('#twinName').value = profileName(); renderTwin(); $('#twinDlg').showModal(); }
+$('#twinAdd').onclick = () => {
+  const c = readTasteCode($('#twinCode').value); if (!c) return toast(tr('Ese código no es válido'));
+  twins = twins.filter(f => f.name !== c.name); twins.push(c); ls.set('cm_twins', twins); $('#twinCode').value = ''; renderTwin();
+};
+$('#twinList').onclick = e => { const b = e.target.closest('[data-twdel]'); if (!b) return; twins.splice(+b.dataset.twdel, 1); ls.set('cm_twins', twins); renderTwin(); };
+$('#twinShare').onclick = async () => {
+  const mine = myArtists(); if (!mine.length) return toast(tr('Escucha algo de música primero'));
+  const code = tasteCode($('#twinName').value.trim() || profileName(), mine);
+  const text = `${tr('¿Somos gemelos musicales? Pega mi código en RITMO, en Más > Gemelo musical')}: ${code}`;
+  window.__lastShare = { text, code };
+  const share = window.Capacitor?.Plugins?.Share;
+  try { if (share && isNative()) await share.share({ title: 'RITMO', text }); else if (navigator.share) await navigator.share({ title: 'RITMO', text }); else { await navigator.clipboard.writeText(text); toast(tr('Código copiado')); } } catch {}
+};
+
+// ----- Pinta con la música -----
+let paintLast = null, paintMirror = false, paintHue = 280, paintReady = false;
+function openPaint() {
+  const c = $('#paintCv'), g = c.getContext('2d');
+  if (!paintReady) { g.fillStyle = '#120b2e'; g.fillRect(0, 0, c.width, c.height); paintReady = true; }
+  $('#paintDlg').showModal();
+}
+function paintLevel() { try { const v = specTargets().v; return v.reduce((a, b) => a + b, 0) / v.length; } catch { return 0; } }
+function paintAt(e) {
+  const c = $('#paintCv'), r = c.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height };
+}
+function paintStroke(a, b) {
+  const g = $('#paintCv').getContext('2d'), W = $('#paintCv').width, lv = paintLevel();
+  paintHue = (paintHue + 2 + lv * 14) % 360;
+  g.strokeStyle = `hsl(${paintHue} 90% ${55 + lv * 15}%)`; g.lineWidth = 4 + lv * 34; g.lineCap = 'round'; g.lineJoin = 'round';
+  const line = (p, q) => { g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke(); };
+  line(a, b); if (paintMirror) line({ x: W - a.x, y: a.y }, { x: W - b.x, y: b.y });
+}
+$('#paintCv').addEventListener('pointerdown', e => { e.preventDefault(); $('#paintCv').setPointerCapture?.(e.pointerId); paintLast = paintAt(e); paintStroke(paintLast, { x: paintLast.x + 0.1, y: paintLast.y }); });
+$('#paintCv').addEventListener('pointermove', e => { if (!paintLast) return; const p = paintAt(e); paintStroke(paintLast, p); paintLast = p; });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#paintCv').addEventListener(ev, () => { paintLast = null; });
+$('#paintClear').onclick = () => { paintReady = false; openPaint(); };
+$('#paintMirror').onclick = () => { paintMirror = !paintMirror; $('#paintMirror').setAttribute('aria-pressed', String(paintMirror)); toast(paintMirror ? tr('Espejo activado') : tr('Espejo quitado')); };
+$('#paintSave').onclick = async () => { const blob = await new Promise(r => $('#paintCv').toBlob(r, 'image/png')); window.__lastImg = { name: 'dibujo-ritmo.png', size: blob?.size || 0 }; await saveBlob(blob, 'dibujo-ritmo.png'); };
+window.__cm37 = { get current() { return current; }, startChorus, get chorus() { return { q: !!chorusQ, at: chorusAt, last: window.__cmChorusLast }; }, openTv, openCar, openTwin, openPaint, tasteCode };
 
 // ---------- Arranque ----------
 function netState() { $('#netState').textContent = navigator.onLine ? 'En línea' : 'Sin conexión'; }
@@ -4581,6 +4709,8 @@ $('#moreDlg .more-grid').onclick = e => {
   if (g === 'streaks') return openStreaks();
   if (g === 'premium') return openPremium();
   if (g === 'pet') return openPet();
+  if (g === 'car') return openCar();
+  if (g === 'twin') return openTwin();
   if (g === 'podcasts' || g === 'live') { show('home'); homeFilter = g; applyHomeFilter(); return; }
   show(g);
 };

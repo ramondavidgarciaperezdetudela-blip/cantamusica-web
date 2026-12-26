@@ -119,3 +119,40 @@ export function tallyVotes(options, votes) {
   const total = votes.length || 1;
   return { count, winners, pct: count.map(c => Math.round(c * 100 / total)) };
 }
+
+// ---------- 3.7: ideas de la versión hecha con Muse ----------
+// Solo estribillos: el estribillo suele ser la línea que más se repite. Sin letra, a un tercio de la canción.
+const normLine = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ ]/g, '').replace(/\s+/g, ' ').trim();
+export function chorusStart(lines, duration = 0) {
+  const fallback = duration ? Math.max(0, Math.min(duration - 35, Math.max(30, duration * 0.33))) : 45;
+  if (!Array.isArray(lines) || lines.length < 4) return { at: fallback, found: false };
+  const by = new Map();
+  lines.forEach(l => { const k = normLine(l.text); if (k.length < 6) return; const e = by.get(k) || []; e.push(l.time); by.set(k, e); });
+  let best = null;
+  for (const [, times] of by) if (times.length >= 2 && (!best || times.length > best.length || (times.length === best.length && times[0] < best[0]))) best = times;
+  if (!best) return { at: fallback, found: false };
+  const from = duration ? duration * 0.12 : 15;
+  const at = best.find(t => t >= from) ?? best[0];
+  return { at: Math.max(0, at - 1), found: true };
+}
+// Gemelo musical: un código con tus artistas favoritos que se compara con el de tus amigos (sin servidor)
+const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+const csum = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 11) % 1679616;
+export function tasteCode(name, artists) {
+  const body = b64(JSON.stringify({ n: String(name || 'Yo').slice(0, 20), a: artists.slice(0, 12).map(a => String(a).slice(0, 40)) }));
+  return `RTG-${body}-${csum(body).toString(36)}`;
+}
+export function readTasteCode(code) {
+  const m = /^RTG-([\w-]+)-([0-9a-z]+)$/.exec(String(code || '').trim()); if (!m) return null;
+  if (csum(m[1]).toString(36) !== m[2]) return null;
+  try { const j = JSON.parse(unb64(m[1])); if (!Array.isArray(j.a)) return null; return { name: String(j.n || 'Amigo').slice(0, 20), artists: j.a.slice(0, 12).map(String) }; } catch { return null; }
+}
+export function tasteMatch(mine, theirs) {
+  const A = mine.map(normLine), B = theirs.map(normLine);
+  const w = i => 12 - Math.min(i, 11);
+  let got = 0; const common = [];
+  A.forEach((a, i) => { const j = B.indexOf(a); if (a && j >= 0) { got += w(i) + w(j); common.push(mine[i]); } });
+  const max = A.reduce((s, _, i) => s + 2 * w(i), 0) || 1;
+  return { pct: Math.min(100, Math.round(got / max * 100 * 1.6)), common };
+}

@@ -132,7 +132,7 @@
       <div class="row"><button id="albumPlay" class="btn primary">Escuchar álbum</button><button id="albumSave" class="btn">Guardar como lista</button></div>
       <p class="hint">Con "Repetir: todas" en la barra de abajo se repite el álbum entero.</p>
     </div>
-    <div id="resTools" class="list-tools" hidden><button id="resPlay" class="btn primary">Reproducir todas</button><button id="resShuffle" class="btn shuf-btn" aria-pressed="false">Aleatorio</button><button id="resVideos" class="btn" title="Vídeos completos con licencia libre que se pueden descargar">Vídeos libres</button></div>
+    <div id="resTools" class="list-tools" hidden><button id="resPlay" class="btn primary">Reproducir todas</button><button id="resShuffle" class="btn shuf-btn" aria-pressed="false">Aleatorio</button><button id="resChorus" class="btn">Solo estribillos</button><button id="resVideos" class="btn" title="Vídeos completos con licencia libre que se pueden descargar">Vídeos libres</button></div>
     <ul id="results" class="tracks"></ul>
   </section>
 
@@ -162,6 +162,7 @@
           <div class="row">
             <button id="plPlay" class="btn primary">Reproducir</button>
             <button id="plShuffle" class="btn shuf-btn" aria-pressed="false">Aleatorio</button>
+            <button id="plChorus" class="btn">Solo estribillos</button>
             <button id="plEdit" class="btn pen-btn"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg> <span>Editar</span></button>
             <button id="plCollab" class="btn">Colaborar</button>
             <button id="plExport" class="btn">Exportar</button>
@@ -286,6 +287,7 @@
       <button class="game-card" data-game="rain"><span class="g-ico g3"></span><strong>Lluvia de notas</strong><span>Toca las notas cuando lleguen a la línea.</span><em id="best-rain"></em></button>
       <button class="game-card" data-game="pitch"><span class="g-ico g4"></span><strong>Canta la nota</strong><span>Afina con tu voz la nota que aparece.</span><em id="best-pitch"></em></button>
       <button class="game-card party-card" data-game="party"><span class="g-ico g6"></span><strong>Modo fiesta</strong><span>Votad con amigos en el mismo móvil: quién es más probable que..., qué canción suena o a qué jugáis.</span><em id="best-party"></em></button>
+      <button class="game-card paint-card" data-game="paint"><span class="g-ico g7"></span><strong>Pinta con la música</strong><span>Dibuja con el dedo: el pincel cambia con lo que suena.</span></button>
       <button class="game-card" data-game="beat"><span class="g-ico g5"></span><strong>Al ritmo</strong><span>Toca a tiempo con los golpes de la música que suena.</span><em id="best-beat"></em></button>
     </div>
     <div id="gameArea" class="game-area" hidden>
@@ -483,6 +485,7 @@
       <button id="kLyrWeb" class="btn small">Buscar letra en Google</button>
       <button id="kLyrPaste" class="btn small">Pegar la letra</button>
       <button id="kLyrTr" class="btn small" aria-pressed="false">Traducir letra</button>
+      <button id="kTv" class="btn small">Letra grande (tele)</button>
     </div>
     <div class="kcontrols">
       <meter id="vu" min="0" max="1" value="0" aria-label="Nivel de voz"></meter>
@@ -711,6 +714,8 @@
     <button data-go="wrap"><b>Tu resumen</b><span>Tu año y tus meses</span></button>
     <button data-go="podcasts"><b>Podcasts</b><span>Episodios completos</span></button>
     <button data-go="live"><b>Radio FM</b><span>Emisoras en directo</span></button>
+    <button data-go="car"><b>Modo coche</b><span>Botones enormes</span></button>
+    <button data-go="twin"><b>Gemelo musical</b><span>Compara gustos con amigos</span></button>
     <button data-go="settings"><b>Ajustes</b><span>Personalizar y más</span></button>
   </div>
   <label class="switch-row"><input type="checkbox" id="uiFull"> Ver todos los botones abajo (barra completa y reproductor con todos los botones)</label>
@@ -967,6 +972,35 @@
     <div class="row"><button id="tourRoundDone" class="btn primary">Cerrar la ronda</button></div>
   </div>
   <div class="row" id="tourLocalRow"><button id="tourGo" class="btn primary">Seguir cantando</button></div>
+</dialog>
+<dialog id="tvDlg" class="tv-dlg" aria-label="Letra grande">
+  <div class="tv-bg" id="tvBg"></div>
+  <p id="tvSong" class="tv-song"></p>
+  <p id="tvPrev" class="tv-line tv-prev"></p>
+  <p id="tvNow" class="tv-line tv-now"></p>
+  <p id="tvNext" class="tv-line tv-next"></p>
+  <div class="tv-bar"><button id="tvPlay" class="btn">Pausa</button><button id="tvClose" class="btn">Salir</button></div>
+</dialog>
+<dialog id="carDlg" class="car-dlg" aria-label="Modo coche">
+  <div class="car-top"><button id="carClose" class="btn">Salir</button><span class="hint">Modo coche</span></div>
+  <img id="carArt" class="car-art" alt="">
+  <p id="carTitle" class="car-title"></p><p id="carArtist" class="car-artist"></p>
+  <div class="car-ctrl"><button id="carPrev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button id="carPlay" aria-label="Reproducir o pausar"><svg viewBox="0 0 24 24"><path id="carPlayIco" fill="currentColor" d="M8 5v14l11-7z"/></svg></button><button id="carNext" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 18l8.5-6L6 6v12zM16 6v12h2V6z"/></svg></button></div>
+  <button id="carVoice" class="car-voice">Hablar con PATRYCK</button>
+</dialog>
+<dialog id="twinDlg" class="sheet" aria-label="Gemelo musical">
+  <div class="sheet-head"><h3>Gemelo musical</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
+  <p class="hint">Manda tu código a tus amigos y pega el suyo: RITMO compara vuestros artistas favoritos y te dice quién se parece más a ti. Sin cuentas: solo viajan los nombres de tus artistas.</p>
+  <div class="row"><input id="twinName" maxlength="20" placeholder="Tu nombre" aria-label="Tu nombre"><button id="twinShare" class="btn primary">Enviar mi código</button></div>
+  <p id="twinMine" class="hint"></p>
+  <div class="row"><input id="twinCode" placeholder="Código de un amigo (RTG-...)" aria-label="Código de un amigo"><button id="twinAdd" class="btn">Comparar</button></div>
+  <div id="twinList" class="twin-list"></div>
+</dialog>
+<dialog id="paintDlg" class="sheet paint-dlg" aria-label="Pinta con la música">
+  <div class="sheet-head"><h3>Pinta con la música</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
+  <p class="hint">Dibuja con el dedo. Con música sonando, el color y el grosor siguen el ritmo.</p>
+  <canvas id="paintCv" class="paint-cv" width="720" height="900"></canvas>
+  <div class="row"><button id="paintClear" class="btn">Borrar</button><button id="paintMirror" class="btn" aria-pressed="false">Espejo</button><button id="paintSave" class="btn primary">Guardar</button></div>
 </dialog>
 <dialog id="sleepDlg">
   <h3>Temporizador de apagado</h3>
