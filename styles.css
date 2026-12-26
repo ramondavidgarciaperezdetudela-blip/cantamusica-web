@@ -1012,3 +1012,31 @@ html.is-playing .pet-box .pet-svg{animation:petDance .55s ease-in-out infinite a
 #tourDlg{max-height:90vh;overflow:auto}
 .ranking li small{opacity:.7;margin-left:4px}
 .tour-team li span{flex:1;min-width:0}.tour-team li b{white-space:nowrap;font-weight:600}
+/* 3.6 resumen ampliado y letra traducida */
+.lyrics p .ktr{display:block;font-size:.62em;font-weight:400;color:#b9a8ff;opacity:.9;margin-top:2px;text-shadow:none}
+.wrap-cards{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0}
+.wrap-card{border-radius:16px;padding:14px;background:linear-gradient(135deg,#5b2bd6,#c2338d);color:#fff}
+.wrap-card.book{background:linear-gradient(135deg,#1f5f7a,#3a2b80)}
+.wrap-card.st-fiel{background:linear-gradient(135deg,#c2338d,#ff7a59)}
+.wrap-card.st-explorador{background:linear-gradient(135deg,#0f8a6a,#2b5bd6)}
+.wrap-card.st-triangulo{background:linear-gradient(135deg,#8a1fd6,#d6336a)}
+.wrap-card span{font-size:.8rem;opacity:.85;display:block}
+.wrap-card b{font-size:1.3rem;display:block;margin:4px 0}
+.wrap-card p{margin:0;font-size:.9rem;opacity:.95}
+.wrap-tm{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:6px;border-left:3px solid var(--acc,#8b5cf6);padding-left:10px}
+.wrap-tm li{display:flex;flex-direction:column}
+.wrap-tm em{font-size:.8rem;opacity:.7;font-style:normal}
+.wrap-tm span{font-size:.85rem;opacity:.8}
+.wrap-tools{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.wrap-extra{margin:8px 0}
+.quiz{background:rgba(255,255,255,.06);border-radius:14px;padding:12px}
+.quiz-opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.quiz-opts .btn{min-width:0;white-space:normal}
+.quiz-opts .btn.good{background:#1f9d55;color:#fff}
+.quiz-opts .btn.bad{background:#d63343;color:#fff}
+.quiz-end{text-align:center;padding:10px}
+.quiz-end b{font-size:2rem}
+.receipt-cv{width:100%;max-width:340px;display:block;margin:0 auto 8px;border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.acards{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.acard{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px}
+.acard-cv{width:150px;border-radius:12px}

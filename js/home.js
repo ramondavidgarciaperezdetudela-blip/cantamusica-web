@@ -231,7 +231,7 @@ export function statsFromHistory(hist) { let st = { songs: {}, months: {} }; for
 // period: "2026" (año) o "2026-12" (mes)
 export function summary(st, period) {
   st = st && st.songs ? st : { songs: {}, months: {} };
-  const inP = k => period.length === 4 ? k.startsWith(period + '-') : k === period;
+  const inP = k => period === 'all' ? true : period.length === 4 ? k.startsWith(period + '-') : k === period;
   const top = [];
   for (const s of Object.values(st.songs)) { let n = 0; for (const [k, v] of Object.entries(s.m)) if (inP(k)) n += v; if (n) top.push({ track: s.t, plays: n, total: s.n }); }
   top.sort((a, b) => b.plays - a.plays);
@@ -371,4 +371,55 @@ export function readPromoCode(code) {
   if (!m || sig(m[1]) !== m[2]) return null;
   const days = ALPHA.indexOf(m[1][0]) * 32 + ALPHA.indexOf(m[1][1]);
   return days > 0 ? { days, id: m[1], code: `RITMO-${m[1]}-${m[2]}` } : null;
+}
+
+// ---------- 3.6: ideas de los resúmenes de fin de año de otras apps, hechas a nuestra manera ----------
+// Estado musical: según cómo repartes tu tiempo entre artistas
+export function soundStatus(s) {
+  const a = s?.artists || [], tot = a.reduce((x, y) => x + y.n, 0);
+  if (!tot) return null;
+  const p1 = a[0].n / tot, p2 = (a[1]?.n || 0) / tot;
+  if (a.length >= 12 && p1 < 0.12) return { id: 'explorador', name: 'Corazón explorador', text: 'No te casas con nadie: siempre estás descubriendo artistas nuevos.' };
+  if (p2 && p1 - p2 < 0.08 && p1 + p2 >= 0.4) return { id: 'triangulo', name: 'Triángulo amoroso', text: `Tu corazón está dividido entre ${a[0].name} y ${a[1].name}.` };
+  if (p1 >= 0.45) return { id: 'fiel', name: 'Amor fiel', text: `${a[0].name} se lleva casi todo tu tiempo. Eso es fidelidad.` };
+  if (a.length <= 4) return { id: 'pocos', name: 'Pocos pero buenos', text: 'Tienes un círculo pequeño de artistas y no lo cambias.' };
+  return { id: 'equilibrio', name: 'Gusto equilibrado', text: `Repartes tu tiempo, aunque ${a[0].name} va un poco por delante.` };
+}
+// Tu año como un libro: un título hecho con tu música
+const BOOK_A = ['Crónica de', 'El misterio de', 'Las noches de', 'El viaje de', 'La leyenda de', 'Memorias de', 'El verano de', 'Todo sobre'];
+const BOOK_B = ['una voz que no se callaba', 'mil canciones repetidas', 'un estribillo eterno', 'los auriculares puestos', 'un corazón con ritmo', 'la última canción de la noche'];
+export function yearBook(s) {
+  if (!s?.plays) return null;
+  const seed = [...(s.top[0]?.track.title || '') + (s.artists[0]?.name || '')].reduce((h, c) => (h * 33 + c.charCodeAt(0)) >>> 0, 5381);
+  const art = s.artists[0]?.name;
+  const title = art && seed % 2 ? `${BOOK_A[seed % BOOK_A.length]} ${art}` : `${BOOK_A[seed % BOOK_A.length]} ${BOOK_B[(seed >> 3) % BOOK_B.length]}`;
+  const chapters = s.top.slice(0, 3).map((x, i) => `Capítulo ${i + 1}: ${x.track.title}`);
+  return { title, chapters };
+}
+// Máquina del tiempo: cómo ha cambiado tu gusto (por años y, si solo hay uno, por meses)
+export function timeMachine(st) {
+  const keys = Object.keys(st?.months || {}).sort();
+  const years = [...new Set(keys.map(k => k.slice(0, 4)))];
+  const byYear = years.length > 1;
+  const steps = byYear ? years : keys.slice(-12);
+  return steps.map(p => { const s = summary(st, p); return { period: p, artist: s.artists[0]?.name || '', song: s.top[0]?.track || null, plays: s.plays, minutes: s.minutes }; }).filter(x => x.plays);
+}
+// Trivial de tu año: preguntas con tus propios datos
+export function yearTrivia(s, rnd = Math.random) {
+  const qs = [];
+  const opts = (right, pool) => { const o = [right, ...pool.filter(x => x && x !== right).sort(() => rnd() - 0.5).slice(0, 3)]; return o.sort(() => rnd() - 0.5); };
+  const arts = (s?.artists || []).map(a => a.name), songs = (s?.top || []).map(x => x.track.title);
+  const fill = ['Bad Bunny', 'Taylor Swift', 'Rosalía', 'Coldplay', 'Shakira', 'Queen', 'Aitana', 'Dua Lipa'];
+  if (arts.length) qs.push({ q: '¿Cuál ha sido tu artista más escuchado?', right: arts[0], options: opts(arts[0], [...arts.slice(1), ...fill]) });
+  if (songs.length >= 2) qs.push({ q: '¿Qué canción has puesto más veces?', right: songs[0], options: opts(songs[0], songs.slice(1)) });
+  if (s?.topMonth) { const m = s.topMonth.ym; const ms = (s.months || []).map(x => x.ym); qs.push({ q: '¿En qué mes escuchaste más música?', right: m, options: opts(m, ms.length > 3 ? ms : ['2026-01', '2026-04', '2026-07', '2026-10', ...ms]), month: true }); }
+  if (s?.top?.[0]) { const n = s.top[0].plays; const nums = [n, n + 3, Math.max(1, n - 2), n * 2 + 1].map(String); qs.push({ q: `¿Cuántas veces sonó "${s.top[0].track.title}"?`, right: String(n), options: opts(String(n), nums) }); }
+  if (arts.length >= 3) qs.push({ q: '¿Quién fue tu artista número 3?', right: arts[2], options: opts(arts[2], [...arts.slice(0, 2), ...arts.slice(3), ...fill]) });
+  return qs;
+}
+// Tiquet de escucha: las líneas del ticket, como en una tienda
+export function listeningReceipt(s, label) {
+  if (!s?.plays) return null;
+  const items = s.top.slice(0, 10).map((x, i) => ({ n: i + 1, name: `${x.track.title}${x.track.artist ? ' - ' + x.track.artist : ''}`, qty: x.plays }));
+  return { label, items, total: s.plays, minutes: s.minutes, songs: s.songs, code: (s.plays * 7919 + s.minutes * 104729).toString(36).toUpperCase().slice(-8) };
 }

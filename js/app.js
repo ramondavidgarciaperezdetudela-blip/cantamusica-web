@@ -1,8 +1,8 @@
 import { isMp3Blob, toMp3 } from './mp3.js';
-import { ytItem, hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks } from './sources.js';
+import { ytItem, hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks, translateLines } from './sources.js';
 import { Games } from './games.js';
 import { Mixer } from './mixer.js';
-import { topTracks, popularArtists, featuredReleases, artistTop, artistReleases, findArtist, songRadio, liveStations, addHistory, monthStats, touchStreak, streakAlive, dayKey, award, levelOf, playerCode, readPlayerCode, rankTable, encodeLists, decodeLists, mergeLists, dzTrack, addStat, addListenTime, statsFromHistory, summary, periods, monthKey, irresistible, GIFT_EVERY, daysToGift, giftReached, giftFor, genres, genreTop, blendTastes, topAlbums, topPlaylists, playlistTracks, suggestFollows, topPodcasts, searchPodcasts, podcastEpisodes, STREAK_PRIZE_EVERY, PRIZE_PREMIUM_DAYS, PRIZE_CHIPS, CHIPS_FOR_PREMIUM, CHIPS_PREMIUM_DAYS, PROMO_DAYS, streakPrizesDue, daysToPrize, addPremium, premiumOn, premiumDaysLeft, makePromoCode, readPromoCode } from './home.js';
+import { topTracks, popularArtists, featuredReleases, artistTop, artistReleases, findArtist, songRadio, liveStations, addHistory, monthStats, touchStreak, streakAlive, dayKey, award, levelOf, playerCode, readPlayerCode, rankTable, encodeLists, decodeLists, mergeLists, dzTrack, addStat, addListenTime, statsFromHistory, summary, periods, monthKey, irresistible, GIFT_EVERY, daysToGift, giftReached, giftFor, genres, genreTop, blendTastes, topAlbums, topPlaylists, playlistTracks, suggestFollows, topPodcasts, searchPodcasts, podcastEpisodes, STREAK_PRIZE_EVERY, PRIZE_PREMIUM_DAYS, PRIZE_CHIPS, CHIPS_FOR_PREMIUM, CHIPS_PREMIUM_DAYS, PROMO_DAYS, streakPrizesDue, daysToPrize, addPremium, premiumOn, premiumDaysLeft, makePromoCode, readPromoCode, soundStatus, yearBook, timeMachine, yearTrivia, listeningReceipt } from './home.js';
 import { parseEpub, parseTxt, searchFreeBooks } from './books.js';
 import { parseCommand, askAI, splitSongs, wikiTopic, wikiAnswer, smallTalk } from './patryck.js';
 import { YTPlayer } from './ytplayer.js';
@@ -207,7 +207,7 @@ function paintVidLyr(box, lines, t) {
 }
 async function lyricsLinesFor(t) {
   const mine = ls.get('cm_mylyrics', {})[t.id] || (t.videoOf && ls.get('cm_mylyrics', {})[t.videoOf]);
-  const l = mine ? (/\[\d+:\d+/.test(mine) ? { syncedLyrics: mine } : { plainLyrics: mine }) : await fetchLyrics(t).catch(() => null);
+  const l = mine ? (/\[\d+:\d+/.test(mine) ? { syncedLyrics: mine } : { plainLyrics: mine }) : await getLyrics(t).catch(() => null);
   if (l?.syncedLyrics) return { lines: parseLRC(l.syncedLyrics), approx: false, from: l.from };
   if (l?.plainLyrics) return { lines: approxLRC(l.plainLyrics, t.duration || l.duration || 0), approx: true, from: l.from };
   return { lines: [], approx: false };
@@ -422,7 +422,19 @@ const SHARE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
 const lyrCache = ls.get('cm_lyr', {});
 const lyrKey = t => normalizeText(`${t.artist || ''}|${t.title || ''}`);
-const lyricState = t => lyrCache[lyrKey(t)];   // true, false o sin comprobar
+const lyricState = t => lyrCache[lyrKey(t)];
+// 3.6: las letras que ya has visto se guardan en el móvil y se pueden cantar sin conexión
+async function getLyrics(t) {
+  const c = ls.get('cm_lyrtxt', {}), k = lyrKey(t);
+  if (c[k]) { c[k].at = Date.now(); ls.set('cm_lyrtxt', c); return { ...c[k], from: c[k].from ? `${c[k].from}, ${tr('guardada en el móvil')}` : tr('guardada en el móvil') }; }
+  const l = await fetchLyrics(t);
+  if (l && (l.syncedLyrics || l.plainLyrics)) {
+    c[k] = { syncedLyrics: l.syncedLyrics || '', plainLyrics: l.syncedLyrics ? '' : (l.plainLyrics || ''), duration: l.duration || 0, from: l.from || '', at: Date.now() };
+    const ks = Object.keys(c); if (ks.length > 150) ks.sort((a, b) => c[a].at - c[b].at).slice(0, ks.length - 150).forEach(x => delete c[x]);
+    try { ls.set('cm_lyrtxt', c); } catch {}
+  }
+  return l;
+}   // true, false o sin comprobar
 const lyrPending = new Map();
 function checkLyrics(t) {
   const k = lyrKey(t);
@@ -2848,7 +2860,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.5';
+window.__cmVersion = '3.6';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -3067,7 +3079,7 @@ async function loadLyrics() {
   box.innerHTML = '<p class="hint">Buscando la letra...</p>';
   try {
     const mine = ls.get('cm_mylyrics', {})[current.id];
-    const l = mine ? (/\[\d+:\d+/.test(mine) ? { syncedLyrics: mine, from: 'tu letra' } : { plainLyrics: mine, from: 'tu letra' }) : await fetchLyrics(current);
+    const l = mine ? (/\[\d+:\d+/.test(mine) ? { syncedLyrics: mine, from: 'tu letra' } : { plainLyrics: mine, from: 'tu letra' }) : await getLyrics(current);
     if (lyricsFor !== current.id) return;
     $('#kLyrFrom').textContent = l?.from ? `Letra: ${l.from}` : '';
     if (l?.syncedLyrics) lyricLines = parseLRC(l.syncedLyrics);
@@ -3077,11 +3089,30 @@ async function loadLyrics() {
       lyricLines = approxLRC(l.plainLyrics, d); lyricApprox = true;
       if (!lyricLines.length) { box.innerHTML = '<p class="hint">Letra sin tiempos</p>' + l.plainLyrics.split('\n').map(x => `<p>${esc(x)}</p>`).join(''); paintSyncInfo(); return; }
     }
-    if (lyricLines.length) box.innerHTML = '<p class="k-count" id="kCount" hidden><i></i><i></i><i></i></p>' + lyricLines.map((x, i) => `<p data-i="${i}">${esc(x.text) || '&#9834;'}</p>`).join('');
+    if (lyricLines.length) { box.innerHTML = '<p class="k-count" id="kCount" hidden><i></i><i></i><i></i></p>' + lyricLines.map((x, i) => `<p data-i="${i}">${esc(x.text) || '&#9834;'}</p>`).join(''); if (ls.get('cm_lyrtr_on', false)) applyLyrTr(true); }
     else box.innerHTML = '<p class="hint">No encontré la letra en LRCLIB ni en lyrics.ovh. Toca "Buscar letra en Google" o "Pegar la letra" para ponerla tú.</p>';
   } catch { box.innerHTML = '<p class="hint">No se pudo cargar la letra. Revisa la conexión.</p>'; }
   paintSyncInfo();
 }
+// 3.6: traducir la letra a tu idioma, debajo de cada línea
+const trLang = () => ls.get('cm_lang', 'es') || 'es';
+async function applyLyrTr(quiet) {
+  if (!current || !lyricLines.length) { if (!quiet) toast(tr('Primero tiene que salir la letra')); return; }
+  const id = current.id, k = lyrKey(current), to = trLang(), all = ls.get('cm_lyrtr', {});
+  let r = all[k]?.to === to ? all[k] : null;
+  if (!r) {
+    $('#kLyrTr').textContent = tr('Traduciendo...');
+    try { r = await translateLines(lyricLines.map(x => x.text), to); r.to = to; }
+    catch { $('#kLyrTr').textContent = tr('Traducir letra'); if (!quiet) toast(tr('No se pudo traducir ahora. Revisa la conexión.')); return; }
+    all[k] = r; const ks = Object.keys(all); if (ks.length > 80) delete all[ks[0]]; try { ls.set('cm_lyrtr', all); } catch {}
+  }
+  if (!current || current.id !== id) return;
+  $('#kLyrTr').textContent = tr('Quitar traducción'); $('#kLyrTr').setAttribute('aria-pressed', 'true');
+  if (r.same) { if (!quiet) toast(tr('La letra ya está en tu idioma')); return; }
+  document.querySelectorAll('#lyrics p[data-i]').forEach(p => { p.querySelector('.ktr')?.remove(); const t = r.lines[+p.dataset.i]; if (t && t !== lyricLines[+p.dataset.i]?.text) p.insertAdjacentHTML('beforeend', `<small class="ktr">${esc(t)}</small>`); });
+}
+function removeLyrTr() { document.querySelectorAll('#lyrics .ktr').forEach(x => x.remove()); $('#kLyrTr').textContent = tr('Traducir letra'); $('#kLyrTr').setAttribute('aria-pressed', 'false'); }
+$('#kLyrTr').onclick = () => { const on = !ls.get('cm_lyrtr_on', false); ls.set('cm_lyrtr_on', on); if (on) applyLyrTr(false); else removeLyrTr(); };
 // Buscar la letra fuera y pegarla: se guarda solo para esta canción
 $('#kLyrWeb').onclick = () => { if (!current) return; const q = encodeURIComponent(`${current.artist} ${lyricsTitle(current.title)} letra`); window.open(`https://www.google.com/search?q=${q}`, '_blank'); };
 $('#kLyrPaste').onclick = () => { if (!current) return toast('Pon una canción primero'); $('#lyrPasteTxt').value = ls.get('cm_mylyrics', {})[current.id] || ''; $('#lyrPasteDlg').showModal(); };
@@ -4193,17 +4224,17 @@ setInterval(() => {
   if (statSecs >= 30) { statsSt = addListenTime(statsSt, statSecs); statSecs = 0; ls.set('cm_stats', statsSt); }
 }, 5000);
 const MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const ymName = ym => `${tr(MONTHS_ES[+ym.slice(5) - 1])} ${ym.slice(0, 4)}`;
+const ymName = ym => ym === 'all' ? tr('desde el principio') : ym.length === 4 ? ym : `${tr(MONTHS_ES[+ym.slice(5) - 1])} ${ym.slice(0, 4)}`;
 let wrapPeriod = String(new Date().getFullYear()), wrapData = null;
 function openWrap(period) {
   if (period) wrapPeriod = period;
   const per = periods(statsSt);
   const year = String(new Date().getFullYear()), ym = monthKey();
   const ys = [...new Set([year, ...per.years])], ms = [...new Set([ym, ...per.months])].slice(0, 12);
-  $('#wrapPeriods').innerHTML = ys.map(y => `<button type="button" class="chip ${y === wrapPeriod ? 'on' : ''}" data-p="${y}">${tr('Año')} ${y}</button>`).join('')
+  $('#wrapPeriods').innerHTML = `<button type="button" class="chip ${wrapPeriod === 'all' ? 'on' : ''}" data-p="all">${tr('Desde siempre')}</button>` + ys.map(y => `<button type="button" class="chip ${y === wrapPeriod ? 'on' : ''}" data-p="${y}">${tr('Año')} ${y}</button>`).join('')
     + ms.map(m => `<button type="button" class="chip ${m === wrapPeriod ? 'on' : ''}" data-p="${m}">${esc(cap1(ymName(m)))}</button>`).join('');
   const s = wrapData = summary(statsSt, wrapPeriod);
-  const name = wrapPeriod.length === 4 ? `${tr('tu año')} ${wrapPeriod}` : ymName(wrapPeriod);
+  const name = wrapPeriod === 'all' ? tr('desde el principio') : wrapPeriod.length === 4 ? `${tr('tu año')} ${wrapPeriod}` : ymName(wrapPeriod);
   if (!s.plays) {
     $('#wrapBody').innerHTML = `<p class="hint">${esc(tr('Todavía no hay música en'))} ${esc(name)}. ${esc(tr('Lo que escuches irá saliendo aquí.'))}</p>`;
   } else {
@@ -4216,6 +4247,7 @@ function openWrap(period) {
         <div><b>${s.songs}</b><span>${esc(tr('canciones distintas'))}</span></div>
         <div><b>${esc(s.artists[0]?.name || '-')}</b><span>${esc(tr('tu artista favorito'))}</span></div>
       </div>
+      ${wrapExtrasHTML(s, name)}
       ${wrapPeriod.length === 4 && s.months.length ? `<h4>${esc(tr('Mes a mes'))}</h4><div class="wrap-bars">${s.months.map(m => `<div title="${m.plays}"><i style="height:${Math.round(m.plays / maxM * 100)}%"></i><span>${esc(tr(MONTHS_ES[+m.ym.slice(5) - 1]).slice(0, 3))}</span></div>`).join('')}</div>${s.topMonth ? `<p class="hint">${esc(tr('Tu mes con más música'))}: ${esc(ymName(s.topMonth.ym))}</p>` : ''}` : ''}
       <h4>${esc(tr('Las veces que escuchas cada canción'))}</h4>
       <ol class="wrap-top">${s.top.slice(0, 50).map((x, i) => `<li data-w="${i}"><span class="pos">${i + 1}</span><img src="${esc(artOf(x.track))}" alt="" loading="lazy"><div><b>${esc(x.track.title)}</b><span>${esc(x.track.artist || '')}</span></div><em class="plays">${x.plays} ${esc(tr(x.plays === 1 ? 'vez' : 'veces'))}</em><button class="round-play" data-wp="${i}" aria-label="${esc(tr('Reproducir'))} ${esc(x.track.title)}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button></li>`).join('')}</ol>
@@ -4236,13 +4268,91 @@ $('#wrapList').onclick = () => {
 };
 $('#wrapShare').onclick = async () => {
   const s = wrapData; if (!s?.plays) return toast('Todavía no hay música en este resumen');
-  const name = wrapPeriod.length === 4 ? wrapPeriod : ymName(wrapPeriod);
+  const name = ymName(wrapPeriod);
   const text = `${tr('Mi resumen de RITMO')} (${name}): ${s.minutes} ${tr('minutos')}, ${s.plays} ${tr('reproducciones')}. ${tr('Número 1')}: ${s.top[0].track.title} - ${s.top[0].track.artist} (${s.top[0].plays} ${tr('veces')}). ${tr('Artista favorito')}: ${s.artists[0]?.name || '-'}.`;
   window.__lastShare = { text };
   const share = window.Capacitor?.Plugins?.Share;
   try { if (share && isNative()) await share.share({ title: 'RITMO', text }); else if (navigator.share) await navigator.share({ title: 'RITMO', text }); else { await navigator.clipboard.writeText(text); toast('Resumen copiado'); } } catch {}
 };
 $('#tileWrap').onclick = () => openWrap();
+
+// ---------- 3.6: estado musical, tu año como libro, máquina del tiempo, trivial, tiquet y cartas ----------
+function wrapExtrasHTML(s, name) {
+  const st = soundStatus(s), book = yearBook(s), tm = timeMachine(statsSt);
+  return `<div class="wrap-cards">
+    ${st ? `<div class="wrap-card st-${st.id}"><span>${esc(tr('Tu estado musical'))}</span><b>${esc(tr(st.name))}</b><p>${esc(st.text)}</p></div>` : ''}
+    ${book ? `<div class="wrap-card book"><span>${esc(tr('Si'))} ${esc(name)} ${esc(tr('fuera un libro'))}</span><b>"${esc(book.title)}"</b><p>${book.chapters.map(esc).join('<br>')}</p></div>` : ''}
+  </div>
+  ${tm.length > 1 ? `<h4>${esc(tr('Máquina del tiempo'))}</h4><p class="hint">${esc(tr('Así ha cambiado tu gusto'))}</p><ol class="wrap-tm">${tm.map(x => `<li><em>${esc(cap1(ymName(x.period)))}</em><b>${esc(x.artist || '-')}</b><span>${esc(x.song?.title || '')} · ${x.plays} ${esc(tr('veces'))}</span></li>`).join('')}</ol>` : ''}
+  <div class="wrap-tools"><button type="button" class="btn" id="wrapQuiz">${esc(tr('Trivial de tu música'))}</button><button type="button" class="btn" id="wrapReceipt">${esc(tr('Tiquet de escucha'))}</button><button type="button" class="btn" id="wrapCards">${esc(tr('Cartas de artista'))}</button></div>
+  <div id="wrapExtra" class="wrap-extra"></div>`;
+}
+let quiz = null;
+function paintQuiz() {
+  const box = $('#wrapExtra');
+  if (quiz.i >= quiz.qs.length) { box.innerHTML = `<div class="quiz-end"><b>${quiz.ok} ${tr('de')} ${quiz.qs.length}</b><p>${quiz.ok === quiz.qs.length ? tr('¡Te conoces de memoria!') : quiz.ok >= quiz.qs.length / 2 ? tr('Nada mal, conoces tu música.') : tr('Tu música te ha pillado por sorpresa.')}</p><button type="button" class="btn small" id="quizAgain">${tr('Otra vez')}</button></div>`; return; }
+  const q = quiz.qs[quiz.i];
+  box.innerHTML = `<div class="quiz"><p class="hint">${tr('Pregunta')} ${quiz.i + 1} ${tr('de')} ${quiz.qs.length}</p><b>${esc(tr(q.q))}</b><div class="quiz-opts">${q.options.map(o => `<button type="button" class="btn" data-qa="${esc(o)}">${esc(q.month ? cap1(ymName(o)) : o)}</button>`).join('')}</div></div>`;
+}
+$('#wrapDlg').addEventListener('click', async e => {
+  if (e.target.closest('#wrapQuiz') || e.target.closest('#quizAgain')) { const qs = yearTrivia(wrapData); if (!qs.length) return toast(tr('Escucha un poco más de música para jugar')); quiz = { qs, i: 0, ok: 0 }; paintQuiz(); $('#wrapExtra').scrollIntoView?.({ block: 'nearest' }); return; }
+  const a = e.target.closest('[data-qa]');
+  if (a && quiz) {
+    const q = quiz.qs[quiz.i], good = a.dataset.qa === q.right; if (good) quiz.ok++;
+    a.classList.add(good ? 'good' : 'bad');
+    if (!good) $(`#wrapExtra [data-qa="${CSS.escape(q.right)}"]`)?.classList.add('good');
+    $('#wrapExtra').querySelectorAll('[data-qa]').forEach(b => b.disabled = true);
+    setTimeout(() => { quiz.i++; paintQuiz(); }, 900); return;
+  }
+  if (e.target.closest('#wrapReceipt')) return showReceipt();
+  if (e.target.closest('#wrapCards')) return showArtistCards();
+  const sv = e.target.closest('[data-saveimg]');
+  if (sv) { const c = $(`#${sv.dataset.saveimg}`); const blob = await new Promise(r => c.toBlob(r, 'image/png')); window.__lastImg = { name: sv.dataset.name, size: blob?.size || 0 }; await saveBlob(blob, sv.dataset.name); }
+});
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function showReceipt() {
+  const r = listeningReceipt(wrapData, cap1(ymName(wrapPeriod))); if (!r) return toast(tr('Todavía no hay música en este resumen'));
+  const W = 600, H = 330 + r.items.length * 44, c = document.createElement('canvas'); c.width = W; c.height = H; c.id = 'receiptCv';
+  const g = c.getContext('2d'); g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fbfaf5'; for (let x = 0; x < W; x += 20) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + 10, H - 10); g.lineTo(x + 20, H); g.fillStyle = '#2b2140'; g.fill(); }
+  g.fillStyle = '#1b1b1b'; g.textAlign = 'center'; g.font = 'bold 40px monospace'; g.fillText('RITMO', W / 2, 60);
+  g.font = '20px monospace'; g.fillText(tr('TIQUET DE ESCUCHA'), W / 2, 92); g.fillText(r.label.toUpperCase(), W / 2, 120);
+  const dash = y => { g.textAlign = 'left'; g.fillText('-'.repeat(46), 24, y); };
+  dash(150); g.textAlign = 'left'; g.font = 'bold 20px monospace'; g.fillText(tr('CANCIÓN'), 24, 178); g.textAlign = 'right'; g.fillText(tr('VECES'), W - 24, 178);
+  g.font = '20px monospace';
+  r.items.forEach((it, i) => { const y = 218 + i * 44; g.textAlign = 'left'; const t = `${String(it.n).padStart(2, '0')} ${it.name}`; g.fillText(t.length > 38 ? t.slice(0, 37) + '…' : t, 24, y); g.textAlign = 'right'; g.fillText(String(it.qty), W - 24, y); });
+  let y = 218 + r.items.length * 44; dash(y - 14);
+  g.font = 'bold 22px monospace'; g.textAlign = 'left'; g.fillText(tr('TOTAL REPRODUCCIONES'), 24, y + 18); g.textAlign = 'right'; g.fillText(String(r.total), W - 24, y + 18);
+  g.font = '20px monospace'; g.textAlign = 'left'; g.fillText(tr('MINUTOS'), 24, y + 48); g.textAlign = 'right'; g.fillText(String(r.minutes), W - 24, y + 48);
+  g.textAlign = 'center'; g.fillText(`${tr('GRACIAS POR ESCUCHAR')} · ${r.code}`, W / 2, y + 86);
+  $('#wrapExtra').innerHTML = ''; c.className = 'receipt-cv'; $('#wrapExtra').append(c);
+  $('#wrapExtra').insertAdjacentHTML('beforeend', `<div class="row"><button type="button" class="btn primary" data-saveimg="receiptCv" data-name="tiquet-ritmo.png">${tr('Guardar o compartir el tiquet')}</button></div>`);
+}
+function showArtistCards() {
+  const s = wrapData; if (!s?.artists?.length) return toast(tr('Todavía no hay música en este resumen'));
+  const box = $('#wrapExtra'); box.innerHTML = '<div class="acards"></div>';
+  const tot = s.artists.reduce((a, x) => a + x.n, 0);
+  s.artists.slice(0, 3).forEach((a, i) => {
+    const c = document.createElement('canvas'); c.width = 360; c.height = 500; c.id = `acard${i}`; c.className = 'acard-cv';
+    const g = c.getContext('2d'); const pal = [['#ffcf4a', '#ff7a18'], ['#c9d6ff', '#8a9bd6'], ['#e8a36b', '#9c5b2f']][i];
+    const grd = g.createLinearGradient(0, 0, 360, 500); grd.addColorStop(0, pal[0]); grd.addColorStop(1, pal[1]);
+    g.fillStyle = grd; roundRect(g, 0, 0, 360, 500, 28); g.fill();
+    g.fillStyle = 'rgba(20,10,40,.85)'; roundRect(g, 18, 18, 324, 464, 20); g.fill();
+    g.fillStyle = pal[0]; g.font = 'bold 120px sans-serif'; g.textAlign = 'center'; g.fillText(`#${i + 1}`, 180, 170);
+    g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; const nm = a.name.length > 16 ? a.name.slice(0, 15) + '…' : a.name; g.fillText(nm, 180, 250);
+    g.font = '22px sans-serif'; g.fillStyle = '#ddd';
+    const songsOf = s.top.filter(x => x.track.artist === a.name);
+    g.fillText(`${a.n} ${tr('reproducciones')}`, 180, 305); g.fillText(`${Math.round(a.n / tot * 100)} % ${tr('de tu música')}`, 180, 340);
+    g.fillText(`${songsOf.length} ${tr(songsOf.length === 1 ? 'canción distinta' : 'canciones distintas')}`, 180, 375);
+    g.font = 'italic 20px sans-serif'; g.fillStyle = pal[0]; const fav = songsOf[0]?.track.title || ''; g.fillText(fav.length > 26 ? fav.slice(0, 25) + '…' : fav, 180, 420);
+    g.font = 'bold 18px sans-serif'; g.fillStyle = '#fff'; g.fillText(`RITMO · ${cap1(ymName(wrapPeriod))}`, 180, 462);
+    const wrap = document.createElement('div'); wrap.className = 'acard'; wrap.append(c);
+    wrap.insertAdjacentHTML('beforeend', `<button type="button" class="btn small" data-saveimg="acard${i}" data-name="carta-${i + 1}-${a.name.replace(/[^\w]+/g, '-').slice(0, 20)}.png">${tr('Guardar')}</button>`);
+    box.firstChild.append(wrap);
+  });
+}
+window.__cmWrap36 = { open: openWrap, setStats(st) { statsSt = st; ls.set('cm_stats', st); }, get data() { return wrapData; }, get quiz() { return quiz; } };
+
 
 // Tus canciones irresistibles (3 veces o más en el último mes)
 let irrList = [];

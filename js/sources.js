@@ -473,3 +473,23 @@ export async function searchArchiveVideos(q, fetchFn = fetch) {
   }));
   return per.flatMap(x => x.status === 'fulfilled' ? x.value : []);
 }
+
+// ---------- 3.6: traducir la letra a tu idioma (servicio gratuito sin clave; se guarda para no repetir) ----------
+export async function translateLines(lines, to = 'es', fetchFn = fetch) {
+  const out = new Array(lines.length).fill(''); let src = '';
+  const idx = lines.map((t, i) => [String(t || '').trim(), i]).filter(([t]) => t);
+  // Bloques pequeños para no pasarse del tamaño de una petición
+  const chunks = []; let cur = [];
+  for (const it of idx) { if (cur.length && (cur.reduce((a, [t]) => a + t.length + 1, 0) + it[0].length > 1200)) { chunks.push(cur); cur = []; } cur.push(it); }
+  if (cur.length) chunks.push(cur);
+  for (const ch of chunks) {
+    const q = ch.map(([t]) => t).join('\n');
+    const r = await fetchFn(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(to)}&dt=t&q=${encodeURIComponent(q)}`);
+    if (!r.ok) throw new Error('No se pudo traducir');
+    const j = await r.json();
+    src = src || j[2] || '';
+    const parts = (j[0] || []).map(x => x[0]).join('').split('\n');
+    ch.forEach(([, i], k) => { out[i] = (parts[k] || '').trim(); });
+  }
+  return { lines: out, from: src, same: src && src.split('-')[0] === to.split('-')[0] };
+}
