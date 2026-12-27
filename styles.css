@@ -1079,3 +1079,11 @@ html.is-playing .pet-box .pet-svg{animation:petDance .55s ease-in-out infinite a
 .ol-member span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ol-member em{font-style:normal;font-size:.75rem;opacity:.75;margin-left:4px}
 .ol-code{font-size:1.1rem;margin:4px 0}.ol-code b{letter-spacing:3px;font-size:1.4rem}
+/* 3.9.1: fichas y enlace de YouTube */
+.cr-yt{word-break:break-word}
+.prof-dlg progress{width:100%;height:10px}
+.prof-list{list-style:none;margin:8px 0;padding:0;max-height:45vh;overflow:auto}
+.prof-list li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:2px;min-width:0}
+.prof-list li b{overflow-wrap:anywhere}
+.prof-list li span{font-size:.8em;opacity:.75;overflow-wrap:anywhere}
+#edOfficial{margin-top:6px}

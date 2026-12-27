@@ -1,5 +1,5 @@
 import { isMp3Blob, toMp3 } from './mp3.js';
-import { ytItem, score, hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks, translateLines } from './sources.js';
+import { ytItem, score, hasLyrics, toFullOnly, searchYouTubeFree, findYouTubeVideo, officialInfo, profilePatch, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks, translateLines } from './sources.js';
 import { Games } from './games.js';
 import { Realtime, checkNick, roomCode, randomId, presenceList, openRooms, onlineRanking, publicSong, sendReport, ROOM_MAX } from './online.js';
 import { Mixer } from './mixer.js';
@@ -32,7 +32,8 @@ let customArt = ls.get('cm_art', {});        // carátulas elegidas por el usuar
 let editMode = false;
 const PLACEHOLDER = 'icons/icon-192.png';
 const quality = () => ls.get('cm_quality', 'high');   // max | high | saver
-const artOf = t => customArt[t.id] || (quality() === 'saver' ? smallArtwork(t.artwork) : t.artwork) || PLACEHOLDER;
+const offlineArt = {};   // 3.9.1: carátulas guardadas en el móvil (se ven sin conexión)
+const artOf = t => customArt[t.id] || offlineArt[t.id] || (quality() === 'saver' ? smallArtwork(t.artwork) : t.artwork) || PLACEHOLDER;
 const plArt = p => customArt['pl:' + p.id] || (p.tracks.find(t => customArt[t.id] || t.artwork) ? artOf(p.tracks.find(t => customArt[t.id] || t.artwork)) : PLACEHOLDER);
 
 // Reduce la imagen a 300 px para que ocupe poco
@@ -153,7 +154,36 @@ function openCopyright(t, kind = 'mp3') {
   const link = songLink(t) || '';
   $('#crLink').value = link; $('#crOpen').hidden = !link; $('#crCopy').hidden = !link;
   $('#crExt').hidden = !t.videoId;
+  $('#crYt').hidden = true;
   $('#crDlg').showModal();
+  if (!t.videoId) resolveYtLink(t);
+  else showCrYt(t);
+}
+// 3.9.1: enlace directo al vídeo de YouTube de la canción (no a una búsqueda). Se guarda para no buscar otra vez.
+const ytLinks = ls.get('cm_ytlinks', {});
+const ytKeyOf = t => normalizeText(`${t.artist || ''}|${lyricsTitle(t.title || '')}`);
+async function ytVideoFor(t) {
+  if (t.videoId) return t;
+  const k = ytKeyOf(t), c = ytLinks[k];
+  if (c?.videoId) return { ...t, ...c };
+  const v = await findYouTubeVideo(t, fetch, { ytKey: settings().yt });
+  if (!v) return null;
+  ytLinks[k] = { videoId: v.videoId, ytTitle: v.rawTitle || v.title, ytChannel: v.channel || v.artist, ytDuration: v.duration || 0 };
+  const keys = Object.keys(ytLinks); if (keys.length > 400) delete ytLinks[keys[0]];
+  ls.set('cm_ytlinks', ytLinks);
+  return { ...t, ...ytLinks[k] };
+}
+function showCrYt(t) {
+  const box = $('#crYt'); box.hidden = false;
+  box.textContent = t.ytTitle ? `${tr('Vídeo de YouTube')}: ${t.ytTitle}${t.ytChannel ? ' - ' + t.ytChannel : ''}${t.ytDuration ? ' (' + fmt(t.ytDuration) + ')' : ''}` : tr('Enlace directo al vídeo de YouTube');
+}
+async function resolveYtLink(t) {
+  const box = $('#crYt'); box.hidden = false; box.textContent = tr('Buscando el vídeo correcto en YouTube...');
+  let v = null; try { v = await ytVideoFor(t); } catch {}
+  if (crTrack !== t || !$('#crDlg').open) return;
+  if (!v) { box.textContent = tr('No encuentro el vídeo exacto en YouTube. El enlace de arriba es de otra web.'); return; }
+  crTrack = v; $('#crLink').value = ytUrl(v); $('#crOpen').hidden = false; $('#crCopy').hidden = false; $('#crExt').hidden = false;
+  showCrYt(v);
 }
 $('#crCopy').onclick = async () => { if (await copyText($('#crLink').value)) toast('Enlace copiado'); };
 $('#crOpen').onclick = () => window.open($('#crLink').value, '_blank');
@@ -193,7 +223,7 @@ async function watchVideo(t) {
   startVideoLyrics(t);
 }
 $('#videoDlg').addEventListener('close', () => { const v = $('#videoEl'); v.pause(); if (v.src.startsWith('blob:')) URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); });
-window.__cmCr = { isProtected, openCopyright, saveVideo, watchVideo };
+window.__cmCr = { isProtected, ytVideoFor, get ytLinks() { return ytLinks; }, openCopyright, saveVideo, watchVideo };
 
 // ---------- 3.4: letra sincronizada sobre el vídeo ----------
 // Pinta la línea que suena (grande) y la siguiente (pequeña) en una caja .vid-lyr
@@ -2866,7 +2896,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.9';
+window.__cmVersion = '3.9.1';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -2965,6 +2995,8 @@ function songLink(t) {
   return openInLinks(t)[1].url;
 }
 async function shareSong(t, withFile) {
+  // Canciones comerciales sin vídeo: se comparte el enlace directo de YouTube si se encuentra en unos segundos
+  if (!withFile && isProtected(t) && !t.videoId) { try { const v = await Promise.race([ytVideoFor(t), new Promise(r => setTimeout(() => r(null), 6000))]); if (v?.videoId) t = v; } catch {} }
   const name = `${t.artist ? t.artist + ' - ' : ''}${t.title}`;
   const url = songLink(t);
   const text = tr('Escucha esta canción') + ': ' + name + (url ? '' : ' (RITMO)');
@@ -3005,17 +3037,29 @@ $('#openNow').onclick = () => { if (current) openIn(current); else toast('Elige 
 // Editar nombre, artista, álbum e imagen de una canción
 let editing = null;
 function openEdit(t, after) {
-  editing = { t, after, art: undefined };
+  editing = { t, after, art: undefined, official: null };
   $('#edTitle').value = t.title || ''; $('#edArtist').value = t.artist || ''; $('#edAlbum').value = t.album || '';
   $('#edImg').src = artOf(t);
   $('#editDlg').showModal();
 }
 $('#edPick').onclick = async () => { const d = await pickImage(); if (d) { editing.art = d; $('#edImg').src = d; } };
+$('#edOfficial').onclick = async () => {
+  const ed = editing; if (!ed) return; const btn = $('#edOfficial'); btn.disabled = true; btn.textContent = tr('Buscando...');
+  let o = null; try { o = await officialInfo(ed.t, fetch, { loose: true }); } catch {}
+  btn.disabled = false; btn.textContent = tr('Poner la ficha oficial');
+  if (editing !== ed) return;
+  if (!o) return toast('No encuentro la ficha oficial de esta canción');
+  ed.official = o; $('#edTitle').value = o.title; $('#edArtist').value = o.artist; $('#edAlbum').value = o.album;
+  if (o.artwork && !customArt[ed.t.id]) $('#edImg').src = o.artwork;
+  toast('Ficha oficial puesta: pulsa Guardar');
+};
 $('#edReset').onclick = () => { editing.art = null; $('#edImg').src = editing.t.artwork || PLACEHOLDER; };
 $('#editDlg').onclose = () => {
   if ($('#editDlg').returnValue !== 'ok' || !editing) return;
   const { t } = editing;
   const patch = { title: $('#edTitle').value.trim() || t.title, artist: $('#edArtist').value.trim(), album: $('#edAlbum').value.trim() };
+  if (editing.official) Object.assign(patch, editing.official.artwork && editing.art === undefined ? { artwork: editing.official.artwork } : {});
+  if (patch.title !== t.title || patch.artist !== (t.artist || '') || patch.album !== (t.album || '')) patch.edited = !editing.official || patch.title !== editing.official.title || patch.artist !== editing.official.artist;
   // Se aplica en todas las listas donde esté la canción
   for (const list of [...playlists.map(p => p.tracks), downloads, lastResults, queue]) for (const x of list) if (x.id === t.id) Object.assign(x, patch);
   Object.assign(t, patch);
@@ -3802,6 +3846,56 @@ async function ytEmbedFailed() {
   }
   toast('YouTube no deja reproducir esta canción aquí, paso a la siguiente'); next();
 }
+
+// 3.9.1: revisar las fichas de todas tus canciones (título, artista, álbum y carátula) con las oficiales
+// de las tiendas de música y guardar las carátulas en el móvil. Lo que hayas cambiado tú a mano no se toca.
+const skipProfile = t => !t || t.local || t.edited || t.live || customArt[t.id] || /^(ia|ccm|audius|mix|fma):/.test(String(t.id || ''));
+async function keepCoverOffline(t) {
+  if (!t.artwork || offlineArt[t.id] || !/^https?:/.test(t.artwork)) return;
+  try { const r = await fetch(t.artwork); if (!r.ok) return; const b = await r.blob(); if (!/^image\//.test(b.type) || b.size > 1.5e6) return; await audioDB.put('cover:' + t.id, b); offlineArt[t.id] = URL.createObjectURL(b); } catch {}
+}
+(async () => { try { for (const k of await audioDB.keys()) if (String(k).startsWith('cover:')) { const b = await audioDB.get(k); if (b) offlineArt[String(k).slice(6)] = URL.createObjectURL(b); } } catch {} })();
+let profRun = null;
+async function reviewProfiles() {
+  if (profRun) return;
+  const all = new Map();
+  for (const list of [...playlists.map(p => p.tracks), downloads]) for (const t of list) if (!all.has(t.id)) all.set(t.id, t);
+  const todo = [...all.values()];
+  const dlg = $('#profDlg'), bar = $('#profBar'), info = $('#profInfo'), out = $('#profList');
+  out.innerHTML = ''; bar.value = 0; bar.max = Math.max(1, todo.length); dlg.showModal();
+  const res = { fixed: 0, ok: 0, notFound: 0, mine: 0 }; profRun = { stop: false };
+  let i = 0;
+  const work = async () => {
+    while (i < todo.length && !profRun.stop) {
+      const t = todo[i++];
+      if (skipProfile(t)) { res.mine++; } else {
+        let o = null; try { o = await officialInfo(t, fetch); } catch {}
+        const p = profilePatch(t, o);
+        if (!o) res.notFound++;
+        else if (!p) res.ok++;
+        else {
+          const before = `${t.artist ? t.artist + ' - ' : ''}${t.title}`;
+          for (const list of [...playlists.map(x => x.tracks), downloads, lastResults, queue]) for (const x of list) if (x.id === t.id) Object.assign(x, p);
+          Object.assign(t, p); res.fixed++;
+          const li = document.createElement('li'); li.innerHTML = `<b>${esc(t.artist ? t.artist + ' - ' : '')}${esc(t.title)}</b><span>${esc(tr('Antes'))}: ${esc(before)}${p.album ? ' · ' + esc(tr('Álbum')) + ': ' + esc(p.album) : ''}${p.artwork ? ' · ' + esc(tr('carátula nueva')) : ''}</span>`; out.appendChild(li);
+        }
+        await keepCoverOffline(t);
+      }
+      bar.value = i; info.textContent = `${i} / ${todo.length} · ${res.fixed} ${tr('corregidas')} · ${res.ok} ${tr('ya estaban bien')}`;
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+  store.save(playlists); ls.set('cm_downloads', downloads);
+  info.textContent = `${tr('Listo')}: ${res.fixed} ${tr('corregidas')}, ${res.ok} ${tr('ya estaban bien')}, ${res.notFound} ${tr('sin ficha oficial')}, ${res.mine} ${tr('tuyas o libres (no se tocan)')}. ${tr('Las carátulas quedan guardadas en el móvil.')}`;
+  if (!res.fixed) out.innerHTML = `<li><span>${esc(tr('No había nada que corregir.'))}</span></li>`;
+  profRun = null; renderLibrary?.(); if (current) setCurrentInfo(current);
+  return res;
+}
+$('#profStop').onclick = () => { if (profRun) profRun.stop = true; $('#profDlg').close(); };
+$('#fixProfiles').onclick = () => reviewProfiles();
+$('#fixProfiles2').onclick = () => reviewProfiles();
+window.__cmOpenEdit = t => openEdit(t);
+window.__cmProf = { reviewProfiles, get offlineArt() { return offlineArt; } };
 
 // ---------- Arranque ----------
 function netState() { $('#netState').textContent = navigator.onLine ? 'En línea' : 'Sin conexión'; }

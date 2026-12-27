@@ -115,6 +115,7 @@ async function getJSON(url, fetchFn, ms = 7000) {
 export const ytItem = (videoId, title, channel, secs, thumb) => ({
   id: 'yt:' + videoId, videoId, ...cleanYTTitle(title || '', channel || ''), album: '', duration: secs || 0,
   artwork: thumb || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, source: 'YouTube', full: true, downloadable: false,
+  rawTitle: title || '', channel: channel || '',
 });
 const isSong = t => !t.duration || (t.duration >= 60 && t.duration <= 900);   // fuera directos y vídeos de horas
 // 3.8.1: búsqueda directa en YouTube (la misma que usa su web), sin depender de servidores Piped/Invidious,
@@ -298,6 +299,39 @@ export function queryScore(t, q) {
   if (t.duration && (t.duration < 60 || t.duration > 900)) s -= 2;
   return s;
 }
+// 3.9.1: el vídeo de YouTube correcto para una canción (mismo título y artista, misma duración,
+// mejor el audio oficial o el canal del artista; fuera covers, karaokes, directos y remezclas que no se piden).
+export function ytVideoScore(c, want) {
+  let s = score({ ...c, full: false }, want);
+  const wt = normalize(lyricsTitle(want.title || '')), ct = normalize(c.title), rt = normalize(c.rawTitle || '');
+  if (wt && !(ct.includes(wt) || wt.includes(ct) || rt.includes(wt))) s -= 5;   // si el título no cuadra, no es esa canción
+  const raw = String(`${c.rawTitle || c.title} ${c.channel || ''}`).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const wantRaw = normalize(`${want.title} ${want.artist}`);
+  for (const w of EXTRA_WORDS) if (raw.includes(w) && !wantRaw.includes(w)) s -= w === 'version' || w === 'mix' || w === 'hora' ? 0.8 : 2.5;
+  if (/official audio|audio oficial|\(audio\)|\[audio\]/.test(raw)) s += 1.2;
+  else if (/official (music )?video|video oficial|videoclip oficial/.test(raw)) s += 0.8;
+  if (/ - topic$|vevo/.test(String(c.channel || '').toLowerCase())) s += 0.8;
+  if (want.duration && c.duration) { const d = Math.abs(want.duration - c.duration); s -= d <= 6 ? 0 : Math.min(3, d / 25); }
+  if (c.duration && (c.duration < 60 || c.duration > 900)) s -= 3;
+  return s;
+}
+export function pickYouTubeVideo(list, want) {
+  let best = null, bestS = 3;   // como mínimo, el título tiene que coincidir y algo más
+  for (const c of list || []) { if (!c?.videoId) continue; const s = ytVideoScore(c, want); if (s > bestS) { best = c; bestS = s; } }
+  return best;
+}
+export async function findYouTubeVideo(want, fetchFn = fetch, opts = {}) {
+  if (want?.videoId) return want;
+  const base = `${want.artist || ''} ${lyricsTitle(want.title || '')}`.trim();
+  const seen = new Map();
+  for (const q of [base, base + ' audio']) {
+    const list = await (opts.ytKey ? searchYouTube(q, opts.ytKey, fetchFn) : searchYouTubeFree(q, fetchFn)).catch(() => []);
+    for (const c of list) if (!seen.has(c.videoId)) seen.set(c.videoId, c);
+    const best = pickYouTubeVideo([...seen.values()], want);
+    if (best && ytVideoScore(best, want) >= 5.5) return best;   // muy claro: no hace falta otra búsqueda
+  }
+  return pickYouTubeVideo([...seen.values()], want);
+}
 export function rankForQuery(list, q) {
   return list.map((t, i) => ({ t, i, s: queryScore(t, q) })).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.t);
 }
@@ -427,6 +461,41 @@ export async function hasLyrics(track, fetchFn = fetch) {
 }
 
 // Busca la carátula del álbum en el catálogo de Apple cuando la fuente no trae ninguna
+// 3.9.1: ficha oficial de una canción (título, artista, álbum y carátula como en las tiendas de música)
+export const cleanArtist = a => String(a || '').replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').replace(/\s*\(?(official|oficial)\)?\s*$/i, '').trim();
+export async function officialInfo(want, fetchFn = fetch, opts = {}) {
+  const title = lyricsTitle(want.title || ''), artist = cleanArtist(want.artist);
+  if (!title) return null;
+  const q = `${artist} ${title}`.trim();
+  const [dz, it] = await Promise.all([searchDeezer(q, fetchFn).catch(() => []), searchItunes(q, fetchFn).catch(() => [])]);
+  const w = { title, artist }, wt = normalize(title);
+  let best = null, bestS = opts.loose ? 2.9 : 3.4;
+  const compact = x => normalize(x).replace(/\s+/g, ''), wa = compact(artist);
+  for (const c of [...dz, ...it]) {
+    const ct = normalize(c.title);
+    if (!ct || !(ct === wt || ct.includes(wt) || wt.includes(ct))) continue;
+    let s = score({ ...c, full: false }, w);
+    const ca = compact(c.artist);
+    if (wa && ca && normalize(c.artist) !== normalize(artist) && (ca === wa || (wa.length >= 4 && (ca.includes(wa) || wa.includes(ca))))) s += 1.5;   // "EstrellaPop" = "Estrella Pop"
+    if (!artist) s += 1;
+    if (want.duration && c.duration) s -= Math.min(2, Math.abs(want.duration - c.duration) / 30);
+    if (/karaoke|cover|tribute|instrumental/i.test(`${c.title} ${c.artist} ${c.album}`) && !/karaoke|cover|tribute|instrumental/i.test(want.title || '')) s -= 3;
+    if (c.artwork) s += 0.2;
+    if (s > bestS) { best = c; bestS = s; }
+  }
+  return best ? { title: best.title, artist: best.artist, album: best.album || '', artwork: best.artwork || '' } : null;
+}
+// Lo que cambia entre la ficha que hay y la oficial (sin contar mayúsculas, tildes ni "(Official Video)")
+export function profilePatch(t, o) {
+  if (!o) return null;
+  const p = {};
+  if (o.title && normalize(o.title) !== normalize(t.title)) p.title = o.title;
+  else if (o.title && o.title !== t.title && /official|oficial|video|audio|lyrics|letra/i.test(t.title || '')) p.title = o.title;
+  if (o.artist && normalize(o.artist) !== normalize(t.artist)) p.artist = o.artist;
+  if (o.album && normalize(o.album) !== normalize(t.album)) p.album = o.album;
+  if (o.artwork && (!t.artwork || /ytimg\.com|placeholder/i.test(t.artwork))) p.artwork = o.artwork;
+  return Object.keys(p).length ? p : null;
+}
 export async function findCover(want, fetchFn = fetch) {
   try {
     const list = await searchItunes(`${want.artist} ${want.title}`.trim(), fetchFn);

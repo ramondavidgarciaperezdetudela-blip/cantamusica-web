@@ -142,7 +142,7 @@
       <h2 class="lib-title">Tu biblioteca</h2>
       <div id="libChips" class="chips pill-chips"><button type="button" class="chip on" data-lf="all">Todo</button><button type="button" class="chip" data-lf="fav">Favoritas</button><button type="button" class="chip" data-lf="pl">Playlists</button><button type="button" class="chip" data-lf="dl">Descargas</button></div>
       <ul id="libSongs" class="tracks compact"></ul>
-      <div class="row wrap lib-io"><button id="plImportGo" class="btn">Importar listas de otras apps</button><button id="plExportAll" class="btn">Exportar todas mis listas</button></div>
+      <div class="row wrap lib-io"><button id="plImportGo" class="btn">Importar listas de otras apps</button><button id="plExportAll" class="btn">Exportar todas mis listas</button><button id="fixProfiles" class="btn">Revisar fichas de las canciones</button></div>
       <button id="mixOpen" class="btn primary mix-open"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 3h2v7H4V3zm0 11h2v7H4v-7zM2 10h6v2H2v-2zm9-7h2v3h-2V3zm0 7h2v11h-2V10zM9 6h6v2H9V6zm9-3h2v11h-2V3zm0 15h2v3h-2v-3zm-2-4h6v2h-6v-2z"/></svg><span>Mezclador: haz tu mix</span></button>
       <div class="row between lib-fav"><h2>Mis favoritas</h2><button id="newFavBtn" class="btn">Nuevo apartado</button></div>
       <ul id="favLists" class="cards lib-fav"></ul>
@@ -326,6 +326,7 @@
       <p class="hint" id="wakeState"></p>
       <p class="hint">Di "Patrick" y lo que quieras, todo seguido: "Patrick, pon Rosalía", "Patrick, volumen al 50" o "Patrick, ¿quién es Freddie Mercury?". Te contesta hablando. Escucha mientras la app está abierta; con la app escondida o con el micro del karaoke encendido se para y vuelve sola.</p>
     </div>
+    <div class="card" id="profCard"><h3>Fichas de las canciones</h3><p class="hint">Comprueba que el título, el artista, el álbum y la carátula de tus canciones son los oficiales, como en YouTube o Spotify, los corrige y guarda las carátulas en el móvil. Lo que hayas cambiado tú a mano se respeta.</p><button id="fixProfiles2" class="btn primary">Revisar fichas ahora</button></div>
     <div class="card" id="custCard"><h3>Personalizar</h3><p class="hint">Todo lo que se puede cambiar del aspecto, a un toque.</p>
       <div class="cust-grid">
         <button id="custBg" class="cust-btn"><b>Fondo completo</b><span>Foto, color o degradado</span></button>
@@ -864,6 +865,7 @@
   <p class="cr-warn">Si la descargas por tu cuenta con otro programa o web, puede ser ilegal y podrías tener problemas legales (reclamaciones del autor o de la discográfica, multas). Hazlo solo si tienes permiso o la has comprado.</p>
   <p class="hint">Enlace de la canción:</p>
   <input id="crLink" readonly aria-label="Enlace de la canción" data-noi18n>
+  <p id="crYt" class="hint cr-yt" hidden data-noi18n></p>
   <div class="row wrap"><button id="crCopy" class="btn">Copiar enlace</button><button id="crOpen" class="btn">Abrir enlace</button><button id="crExt" class="btn">Enviar a otra app</button><button id="crClose" class="btn primary">Entendido</button></div>
 </dialog>
 <dialog id="videoDlg" class="sheet video-dlg">
@@ -1109,10 +1111,17 @@
   <div id="openLinks" class="devlist"></div>
   <form method="dialog"><button class="btn">Cerrar</button></form>
 </dialog>
+<dialog id="profDlg" class="sheet prof-dlg">
+  <h3>Revisando las fichas</h3>
+  <progress id="profBar" value="0" max="1"></progress>
+  <p id="profInfo" class="hint" data-noi18n></p>
+  <ul id="profList" class="prof-list" data-noi18n></ul>
+  <div class="row"><button id="profStop" class="btn primary">Cerrar</button></div>
+</dialog>
 <dialog id="editDlg">
   <form method="dialog">
     <h3>Editar canción</h3>
-    <div class="edimg"><img id="edImg" alt=""><div class="row"><button type="button" id="edPick" class="btn">Cambiar imagen</button><button type="button" id="edReset" class="btn">Imagen original</button></div></div>
+    <div class="edimg"><img id="edImg" alt=""><div class="row"><button type="button" id="edPick" class="btn">Cambiar imagen</button><button type="button" id="edReset" class="btn">Imagen original</button></div><button type="button" id="edOfficial" class="btn">Poner la ficha oficial</button></div>
     <label>Título <input id="edTitle"></label>
     <label>Artista <input id="edArtist"></label>
     <label>Álbum <input id="edAlbum"></label>
