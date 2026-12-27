@@ -1,6 +1,7 @@
 import { isMp3Blob, toMp3 } from './mp3.js';
 import { ytItem, hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks, translateLines } from './sources.js';
 import { Games } from './games.js';
+import { Realtime, checkNick, roomCode, randomId, presenceList, openRooms, onlineRanking, publicSong, sendReport, ROOM_MAX } from './online.js';
 import { Mixer } from './mixer.js';
 import { topTracks, popularArtists, featuredReleases, artistTop, artistReleases, findArtist, songRadio, liveStations, addHistory, monthStats, touchStreak, streakAlive, dayKey, award, levelOf, playerCode, readPlayerCode, rankTable, encodeLists, decodeLists, mergeLists, dzTrack, addStat, addListenTime, statsFromHistory, summary, periods, monthKey, irresistible, GIFT_EVERY, daysToGift, giftReached, giftFor, genres, genreTop, blendTastes, topAlbums, topPlaylists, playlistTracks, suggestFollows, topPodcasts, searchPodcasts, podcastEpisodes, STREAK_PRIZE_EVERY, PRIZE_PREMIUM_DAYS, PRIZE_CHIPS, CHIPS_FOR_PREMIUM, CHIPS_PREMIUM_DAYS, PROMO_DAYS, streakPrizesDue, daysToPrize, addPremium, premiumOn, premiumDaysLeft, makePromoCode, readPromoCode, soundStatus, yearBook, timeMachine, yearTrivia, listeningReceipt } from './home.js';
 import { parseEpub, parseTxt, searchFreeBooks } from './books.js';
@@ -2861,7 +2862,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.7';
+window.__cmVersion = '3.8';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -3352,6 +3353,7 @@ $('#bNext').onclick = () => { $('#bNext').hidden = true; $('#kFail').hidden = tr
 $('#bQuit').onclick = () => { battle = null; $('#battleBar').hidden = true; $('#battleResult').hidden = true; player.pause(); };
 function showResults() {
   $('#battleBar').hidden = true; $('#bTourCode').hidden = !tourSolo;
+  if (OL.playing && battle?.all?.[0]) olSendScore(battle.all[0].score);
   if (battle.mode === 'torneo') return tourResults();
   if (tourSolo) $('#bShare').hidden = true;
   const r = battle.all; const relay = battle.mode === 'relevo'; relayResumeAt = 0;
@@ -3654,6 +3656,130 @@ $('#paintClear').onclick = () => { paintReady = false; openPaint(); };
 $('#paintMirror').onclick = () => { paintMirror = !paintMirror; $('#paintMirror').setAttribute('aria-pressed', String(paintMirror)); toast(paintMirror ? tr('Espejo activado') : tr('Espejo quitado')); };
 $('#paintSave').onclick = async () => { const blob = await new Promise(r => $('#paintCv').toBlob(r, 'image/png')); window.__lastImg = { name: 'dibujo-ritmo.png', size: blob?.size || 0 }; await saveBlob(blob, 'dibujo-ritmo.png'); };
 window.__cm37 = { get current() { return current; }, startChorus, get chorus() { return { q: !!chorusQ, at: chorusAt, last: window.__cmChorusLast }; }, openTv, openCar, openTwin, openPaint, tasteCode };
+
+
+// =====================================================================
+// 3.8: karaoke en línea con gente nueva (Supabase Realtime, sin registro)
+// =====================================================================
+const OL = { rt: null, lobby: null, room: null, code: null, host: false, song: null, playing: false, scores: {}, members: [],
+  id: ls.get('cm_online_id', null), name: ls.get('cm_online_name', ''), blocked: ls.get('cm_online_blocked', []), reported: [] };
+if (!OL.id) { OL.id = randomId(); ls.set('cm_online_id', OL.id); }
+const olShow = which => { for (const id of ['olNickBox', 'olLobby', 'olRoom']) $('#' + id).hidden = id !== which; };
+const olMeta = () => ({ id: OL.id, name: OL.name, room: OL.code, host: OL.host, count: OL.members.length || 1, song: OL.host && OL.song ? publicSong(OL.song) : null });
+function openOnline() {
+  $('#onlineDlg').showModal();
+  if (!OL.name) { $('#olNick').value = ''; olShow('olNickBox'); return; }
+  if (OL.room) { olShow('olRoom'); paintRoom(); } else olEnterLobby();
+}
+$('#onlineBtn').onclick = openOnline;
+$('#olEnter').onclick = () => {
+  const c = checkNick($('#olNick').value); if (!c.ok) return toast(tr(c.why));
+  OL.name = c.nick; ls.set('cm_online_name', OL.name);
+  if (OL.lobby) OL.lobby.track(olMeta());
+  olEnterLobby();
+};
+$('#olNick').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#olEnter').click(); } });
+$('#olNickChange').onclick = () => { $('#olNick').value = OL.name; olShow('olNickBox'); };
+function olStatus(s) { $('#olStatus').textContent = { open: tr('Conectado'), closed: tr('Sin conexión, reintentando...'), error: tr('No se puede conectar ahora mismo') }[s] || ''; }
+function olEnterLobby() {
+  olShow('olLobby');
+  if (!OL.rt) { OL.rt = new Realtime(); OL.rt.onstatus = olStatus; }
+  if (!OL.lobby) {
+    OL.lobby = OL.rt.channel('ritmo-lobby', OL.id).on('presence', paintLobby).on('error', () => olStatus('error')).join();
+    OL.lobby.track(olMeta());
+  }
+  paintLobby();
+}
+function paintLobby() {
+  if (!OL.lobby) return;
+  const players = presenceList(OL.lobby.state, OL.blocked);
+  $('#olOnline').textContent = `${players.length || 1} ${tr(players.length === 1 ? 'persona conectada' : 'personas conectadas')} · ${tr('tu apodo')}: ${OL.name}`;
+  const rooms = openRooms(players).filter(r => r.code !== OL.code);
+  $('#olRooms').innerHTML = rooms.length ? rooms.map(r => `<div class="ol-room"><div><b>${esc(r.song?.title || tr('Canción sorpresa'))}</b><span>${esc(r.song?.artist || '')} · ${tr('sala de')} ${esc(r.host)} · ${r.count}/${ROOM_MAX}</span></div><button type="button" class="btn small primary" data-oljoin="${esc(r.code)}">${tr('Unirme')}</button></div>`).join('') : `<p class="hint">${tr('Ahora no hay salas abiertas. Crea una y espera a que entre alguien.')}</p>`;
+  window.__olRooms = rooms;
+}
+$('#olRooms').onclick = e => { const b = e.target.closest('[data-oljoin]'); if (!b) return; const r = (window.__olRooms || []).find(x => x.code === b.dataset.oljoin); if (r) olJoinRoom(r.code, r.song, false); };
+$('#olCreate').onclick = () => {
+  if (!current || current.missing) return toast(tr('Pon primero la canción que queréis cantar'));
+  if (current.live || current.podcast) return toast(tr('Elige una canción, no una emisora ni un podcast'));
+  olJoinRoom(roomCode(), current, true);
+};
+function olJoinRoom(code, song, host) {
+  if (OL.room) olLeaveRoom();
+  OL.code = code; OL.host = host; OL.song = song; OL.scores = {}; OL.members = [];
+  OL.room = OL.rt.channel('ritmo-sala-' + code, OL.id).on('presence', paintRoom).on('b:start', olOnStart).on('b:score', olOnScore).join();
+  OL.room.track({ id: OL.id, name: OL.name, host, at: Date.now() });
+  OL.lobby?.track(olMeta());
+  olShow('olRoom'); paintRoom();
+}
+function paintRoom() {
+  if (!OL.room) return;
+  OL.members = presenceList(OL.room.state, OL.blocked);
+  if (!OL.members.some(m => m.id === OL.id)) OL.members.unshift({ id: OL.id, name: OL.name, host: OL.host, at: Date.now() });
+  // Sala llena: se queda fuera el que llegó el último
+  const sorted = [...OL.members].sort((a, b) => (a.at || 0) - (b.at || 0));
+  if (sorted.length > ROOM_MAX && sorted.slice(ROOM_MAX).some(m => m.id === OL.id)) { toast(tr('La sala está llena')); olLeaveRoom(); return olEnterLobby(); }
+  $('#olCode').textContent = OL.code;
+  $('#olSong').textContent = OL.song ? `${tr('Canción')}: ${OL.song.title}${OL.song.artist ? ' - ' + OL.song.artist : ''}` : '';
+  $('#olMembers').innerHTML = OL.members.map(m => `<div class="ol-member"><span>${esc(m.name || tr('Anónimo'))}${m.host ? ` <em>${tr('organiza')}</em>` : ''}${m.id === OL.id ? ` <em>${tr('tú')}</em>` : ''}</span>${m.id === OL.id ? '' : `<button type="button" class="btn small" data-olblock="${esc(m.id)}" data-name="${esc(m.name || '')}">${tr('Bloquear')}</button><button type="button" class="btn small danger" data-olreport="${esc(m.id)}" data-name="${esc(m.name || '')}">${tr('Denunciar')}</button>`}</div>`).join('');
+  $('#olStart').hidden = !OL.host; $('#olStart').disabled = OL.members.length < 2;
+  $('#olStart').textContent = OL.members.length < 2 ? tr('Esperando a más gente...') : tr('Empezar a cantar');
+  if (OL.host) OL.lobby?.track(olMeta());
+  paintOlRank();
+}
+function paintOlRank() {
+  const r = onlineRanking(OL.scores, OL.blocked);
+  $('#olRankTitle').hidden = !r.length;
+  $('#olRank').innerHTML = r.map(x => `<li class="${x.pos === 1 ? 'win' : ''}"><span>${x.pos}. ${esc(x.name)}</span><strong>${x.score} %</strong></li>`).join('');
+}
+$('#olMembers').onclick = async e => {
+  const bl = e.target.closest('[data-olblock]'), rp = e.target.closest('[data-olreport]');
+  const id = (bl || rp)?.dataset.olblock || (bl || rp)?.dataset.olreport; if (!id) return;
+  const name = (bl || rp).dataset.name;
+  if (!OL.blocked.includes(id)) { OL.blocked.push(id); ls.set('cm_online_blocked', OL.blocked); }
+  if (rp && !OL.reported.includes(id)) {
+    OL.reported.push(id);
+    const ok = await sendReport({ denunciado_id: id, denunciado: name, denunciante_id: OL.id, motivo: 'conducta en sala de karaoke', sala: OL.code }).catch(() => false);
+    toast(ok ? `${tr('Denuncia enviada')}. ${name} ${tr('queda bloqueado')}` : `${name} ${tr('queda bloqueado')}. ${tr('La denuncia se enviará cuando haya conexión')}`);
+    if (!ok) { const q = ls.get('cm_online_reports', []); q.push({ id, name, room: OL.code, at: Date.now() }); ls.set('cm_online_reports', q.slice(-50)); }
+  } else toast(`${name} ${tr('queda bloqueado: no lo verás ni oirás sus puntos')}`);
+  paintRoom(); paintLobby();
+};
+$('#olBlocked').onclick = () => { OL.blocked = []; ls.set('cm_online_blocked', []); toast(tr('Has desbloqueado a todos')); paintLobby(); };
+$('#olStart').onclick = () => {
+  if (!OL.host || OL.members.length < 2) return;
+  const p = { song: publicSong(OL.song), at: Date.now() + 6000, by: OL.id };
+  OL.room.send('start', p); olOnStart(p);
+};
+async function olOnStart(p) {
+  if (!p?.song?.title || OL.blocked.includes(p.by)) return;
+  OL.scores = {}; paintOlRank();
+  const song = p.song;
+  toast(tr('¡Empezamos! Preparando la canción...'));
+  if (!current || current.id !== song.id) {
+    if (song.stream || song.videoId) await playQueue([song], 0).then(() => player.pause());
+    else { const m = await matchTrack(song, fetch, srcOpts()); if (m) { await playQueue([m], 0); player.pause(); } else return toast(tr('No encuentro esa canción en tu móvil')); }
+  }
+  $('#onlineDlg').close(); show('karaoke');
+  const wait = Math.max(0, Math.min(8000, (p.at || 0) - Date.now()));
+  if (wait > 500) toast(`${tr('Empezáis todos a la vez en')} ${Math.ceil(wait / 1000)} s`);
+  setTimeout(() => { OL.playing = true; startBattle(new Battle(current, [OL.name])); }, wait);
+}
+function olSendScore(score) {
+  OL.playing = false;
+  const s = { id: OL.id, name: OL.name, score: Math.max(0, Math.min(100, Math.round(score))) };
+  OL.room?.send('score', s); olOnScore(s);
+  setTimeout(() => { if (OL.room) { $('#onlineDlg').showModal(); olShow('olRoom'); paintRoom(); } }, 1200);
+}
+function olOnScore(s) {
+  if (!s?.id || OL.blocked.includes(s.id)) return;
+  OL.scores[s.id] = { id: s.id, name: String(s.name || '').slice(0, 16), score: Math.max(0, Math.min(100, +s.score || 0)) };
+  paintOlRank();
+}
+function olLeaveRoom() { if (OL.room) OL.rt.remove(OL.room); OL.room = null; OL.code = null; OL.host = false; OL.members = []; OL.lobby?.track(olMeta()); }
+$('#olLeave').onclick = () => { olLeaveRoom(); olEnterLobby(); };
+$('#olLeaveAll').onclick = () => { olLeaveRoom(); OL.rt?.close(); OL.rt = null; OL.lobby = null; $('#onlineDlg').close(); toast(tr('Desconectado del karaoke en línea')); };
+window.__cmOnline = { OL, openOnline, paintLobby, paintRoom };
 
 // ---------- Arranque ----------
 function netState() { $('#netState').textContent = navigator.onLine ? 'En línea' : 'Sin conexión'; }

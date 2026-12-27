@@ -497,6 +497,7 @@
         <label><input id="vocalCut" type="checkbox"> Bajar la voz original</label>
         <button id="recBtn" class="btn" disabled>Grabar actuación</button>
         <button id="battleBtn" class="btn primary">Combate</button>
+        <button id="onlineBtn" class="btn">En línea</button>
       </div>
     </div>
   </section>
@@ -1001,6 +1002,31 @@
   <p class="hint">Dibuja con el dedo. Con música sonando, el color y el grosor siguen el ritmo.</p>
   <canvas id="paintCv" class="paint-cv" width="720" height="900"></canvas>
   <div class="row"><button id="paintClear" class="btn">Borrar</button><button id="paintMirror" class="btn" aria-pressed="false">Espejo</button><button id="paintSave" class="btn primary">Guardar</button></div>
+</dialog>
+<dialog id="onlineDlg" class="sheet online-dlg" aria-label="Karaoke en línea">
+  <div class="sheet-head"><h3>Karaoke en línea</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
+  <p class="hint ol-rules">Cantas con gente de cualquier sitio. Solo viajan tu apodo, la canción y tus puntos: tu voz no sale nunca de tu móvil. Sé respetuoso; puedes bloquear o denunciar a quien no lo sea.</p>
+  <p id="olStatus" class="hint ol-status"></p>
+  <section id="olNickBox">
+    <div class="row"><input id="olNick" maxlength="16" placeholder="Tu apodo" aria-label="Tu apodo"><button id="olEnter" class="btn primary">Entrar</button></div>
+    <p class="hint">No pongas tu nombre completo, tu teléfono ni dónde vives.</p>
+  </section>
+  <section id="olLobby" hidden>
+    <p id="olOnline" class="hint"></p>
+    <div class="row"><button id="olCreate" class="btn primary">Crear sala con la canción que suena</button></div>
+    <h4>Salas abiertas</h4>
+    <div id="olRooms" class="ol-rooms"><p class="hint">Buscando salas...</p></div>
+    <div class="row"><button id="olNickChange" class="btn small">Cambiar apodo</button><button id="olBlocked" class="btn small">Desbloquear a todos</button><button id="olLeaveAll" class="btn small">Desconectar</button></div>
+  </section>
+  <section id="olRoom" hidden>
+    <p class="ol-code">Sala <b id="olCode"></b></p>
+    <p id="olSong" class="hint"></p>
+    <h4>En la sala (máximo 8)</h4>
+    <div id="olMembers" class="ol-members"></div>
+    <div class="row"><button id="olStart" class="btn primary" hidden>Empezar a cantar</button><button id="olLeave" class="btn">Salir de la sala</button></div>
+    <h4 id="olRankTitle" hidden>Puntuaciones</h4>
+    <ol id="olRank" class="ranking"></ol>
+  </section>
 </dialog>
 <dialog id="sleepDlg">
   <h3>Temporizador de apagado</h3>
