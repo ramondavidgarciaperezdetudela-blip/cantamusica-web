@@ -38,6 +38,19 @@ export const PETS = {
   zorro: { name: 'Zorro', body: '#e76f51', belly: '#fff3e6', ear: 'pointy', nose: '#2b2d42' },
   dragon: { name: 'Dragón', body: '#52b788', belly: '#d8f3dc', ear: 'horns', nose: '#1b4332' },
   unicornio: { name: 'Unicornio', body: '#f1e4ff', belly: '#ffffff', ear: 'pointy', nose: '#c77dff', horn: true },
+  // 3.10: más animales para elegir
+  tiburon: { name: 'Tiburón', body: '#8d99ae', belly: '#ffffff', ear: 'fin', nose: '#2b2d42' },
+  oso: { name: 'Oso', body: '#8b5e3c', belly: '#d9b38c', ear: 'round', nose: '#2b1d12' },
+  leon: { name: 'León', body: '#f4c95d', belly: '#fff1c1', ear: 'round', nose: '#6b3e1e', mane: '#c97b28' },
+  tigre: { name: 'Tigre', body: '#f8961e', belly: '#fff3e0', ear: 'round', nose: '#2b2d42', stripes: true },
+  koala: { name: 'Koala', body: '#adb5bd', belly: '#e9ecef', ear: 'round-big', nose: '#343a40' },
+  cerdito: { name: 'Cerdito', body: '#ffb3c6', belly: '#ffe5ec', ear: 'pointy', nose: '#ff8fab' },
+  rana: { name: 'Rana', body: '#80b918', belly: '#d9ed92', ear: 'frog', nose: '#2b9348' },
+  mono: { name: 'Mono', body: '#7f5539', belly: '#e6ccb2', ear: 'round-big', nose: '#3d2b1f' },
+  vaca: { name: 'Vaca', body: '#ffffff', belly: '#ffd6e0', ear: 'horns', nose: '#ff8fab', patches: true },
+  buho: { name: 'Búho', body: '#9c6644', belly: '#ede0d4', ear: 'pointy', nose: '#f4a261', beak: true },
+  hamster: { name: 'Hámster', body: '#e9c46a', belly: '#fff8e1', ear: 'round', nose: '#e76f51' },
+  tortuga: { name: 'Tortuga', body: '#52796f', belly: '#cad2c5', ear: 'none', nose: '#2f3e46', shell: '#84a98c' },
 };
 // Dibujo propio en SVG (sin imágenes externas). mood: 'feliz' | 'normal' | 'dormido' | 'hambre'
 export function petSVG(type, mood = 'normal') {
@@ -48,6 +61,10 @@ export function petSVG(type, mood = 'normal') {
     long: `<ellipse cx="45" cy="14" rx="8" ry="22" fill="${p.body}"/><ellipse cx="75" cy="14" rx="8" ry="22" fill="${p.body}"/><ellipse cx="45" cy="16" rx="4" ry="15" fill="#f8c8d0"/><ellipse cx="75" cy="16" rx="4" ry="15" fill="#f8c8d0"/>`,
     'round-dark': `<circle cx="34" cy="24" r="11" fill="#222"/><circle cx="86" cy="24" r="11" fill="#222"/>`,
     horns: `<path d="M40 24 L36 4 L48 20 Z" fill="#ffd166"/><path d="M80 24 L84 4 L72 20 Z" fill="#ffd166"/>`,
+    round: `<circle cx="34" cy="24" r="11" fill="${p.body}"/><circle cx="86" cy="24" r="11" fill="${p.body}"/><circle cx="34" cy="24" r="5" fill="${p.belly}"/><circle cx="86" cy="24" r="5" fill="${p.belly}"/>`,
+    'round-big': `<circle cx="28" cy="32" r="16" fill="${p.body}"/><circle cx="92" cy="32" r="16" fill="${p.body}"/><circle cx="28" cy="32" r="9" fill="${p.belly}"/><circle cx="92" cy="32" r="9" fill="${p.belly}"/>`,
+    fin: `<path d="M50 22 L66 0 L72 24 Z" fill="${p.body}"/>`,
+    frog: `<circle cx="42" cy="22" r="12" fill="${p.body}"/><circle cx="78" cy="22" r="12" fill="${p.body}"/>`,
     none: '',
   }[p.ear] || '';
   const sleeping = mood === 'dormido';
@@ -58,13 +75,16 @@ export function petSVG(type, mood = 'normal') {
     : mood === 'hambre' ? '<ellipse cx="60" cy="68" rx="5" ry="6" fill="#222"/>'
     : '<path d="M52 66 q8 6 16 0" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/>';
   const nose = p.beak ? `<path d="M54 58 L66 58 L60 66 Z" fill="${p.nose}"/>` : `<ellipse cx="60" cy="59" rx="4" ry="3" fill="${p.nose}"/>`;
+  const mane = p.mane ? `<circle cx="60" cy="52" r="44" fill="${p.mane}"/>` : '';
+  const shell = p.shell ? `<ellipse cx="60" cy="100" rx="40" ry="26" fill="${p.shell}"/>` : '';
+  const stripes = p.stripes ? `<path d="M40 24 l6 12 M60 18 v14 M80 24 l-6 12" stroke="#2b2d42" stroke-width="4" stroke-linecap="round"/>` : '';
   const horn = p.horn ? '<path d="M56 22 L60 0 L64 22 Z" fill="#ffd166" stroke="#f4a261" stroke-width="1"/>' : '';
   const zz = sleeping ? '<text x="92" y="20" font-size="14" fill="#fff" font-family="sans-serif" font-weight="bold">z</text><text x="102" y="10" font-size="10" fill="#fff" font-family="sans-serif" font-weight="bold">z</text>' : '';
   const cheeks = mood === 'feliz' ? '<circle cx="38" cy="62" r="5" fill="#ff8fa3" opacity=".6"/><circle cx="82" cy="62" r="5" fill="#ff8fa3" opacity=".6"/>' : '';
-  return `<svg viewBox="0 0 120 130" width="100%" height="100%" aria-hidden="true">${ears}${horn}
+  return `<svg viewBox="0 0 120 130" width="100%" height="100%" aria-hidden="true">${mane}${ears}${horn}${shell}
 <ellipse cx="60" cy="104" rx="34" ry="24" fill="${p.body}"/><ellipse cx="60" cy="108" rx="20" ry="16" fill="${p.belly}"/>
 <circle cx="60" cy="52" r="34" fill="${p.body}"/><ellipse cx="60" cy="62" rx="22" ry="16" fill="${p.belly}"/>
-${patches}${eye(46)}${eye(74)}${cheeks}${nose}${mouth}
+${stripes}${patches}${eye(46)}${eye(74)}${cheeks}${nose}${mouth}
 <ellipse cx="38" cy="124" rx="10" ry="5" fill="${p.body}"/><ellipse cx="82" cy="124" rx="10" ry="5" fill="${p.body}"/>${zz}</svg>`;
 }
 // Estado de la mascota: comida y ánimo bajan con las horas; la música y los mimos los suben

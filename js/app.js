@@ -29,7 +29,7 @@ let playlists = store.load();
 let downloads = ls.get('cm_downloads', []);   // metadatos de pistas guardadas en IndexedDB
 let recordings = ls.get('cm_recordings', []);
 let customArt = ls.get('cm_art', {});        // carátulas elegidas por el usuario (id -> imagen)
-let editMode = false;
+let editMode = false, dlEditMode = false;
 const PLACEHOLDER = 'icons/icon-192.png';
 const quality = () => ls.get('cm_quality', 'high');   // max | high | saver
 const offlineArt = {};   // 3.9.1: carátulas guardadas en el móvil (se ven sin conexión)
@@ -73,7 +73,9 @@ let openPl = null;
 let stopGame = null;   // lo define el apartado de minijuegos
 const favSections = () => playlists.filter(p => p.kind === 'fav');
 const isFav = t => favSections().some(p => p.tracks.some(x => x.id === t.id));
-if (!favSections().length) { playlists.unshift({ id: 'fav-' + Date.now().toString(36), name: 'Favoritas', kind: 'fav', tracks: [], created: Date.now() }); }
+// 3.10: "Favoritas" pasa a llamarse "Corazones"
+if (!ls.get('cm_v310', false)) { ls.set('cm_v310', true); let ch = false; for (const pl of playlists) if (pl.kind === 'fav' && pl.name === 'Favoritas') { pl.name = 'Corazones'; ch = true; } if (ch) store.save(playlists); }
+if (!favSections().length) { playlists.unshift({ id: 'fav-' + Date.now().toString(36), name: 'Corazones', kind: 'fav', tracks: [], created: Date.now() }); }
 let lyricLines = [], lyricsFor = null;
 let lastActive = -1, lyricApprox = false, kSyncMode = false;
 // Inicio, radio, letras en la pantalla de bloqueo y estilo del reproductor (ver más abajo)
@@ -363,7 +365,8 @@ function trackRow(t, i, ctx) {
   const tags = t.missing ? '<span class="tag">sin fuente legal</span>'
     : `<span class="tag ${t.full ? 'full' : ''}">${esc(t.source)}</span>${t.full && !t.local ? '<span class="tag full">completa</span>' : ''}${t.videoId && !saved ? '<span class="tag">solo escuchar</span>' : ''}${saved ? '<span class="tag full">en el móvil</span>' : ''}${t.video ? '<span class="tag video-tag">vídeo</span>' : ''}${isProtected(t) ? '<span class="tag cr-tag" title="Se puede escuchar, pero no descargar">Derechos de autor</span>' : t.license ? '<span class="tag full">libre</span>' : ''}`;
   const canSave = !t.missing && !saved && (t.downloadable || t.local);
-  const editing = (editMode && ctx === 'pl') || ctx === 'queue';
+  const editing = (editMode && ctx === 'pl') || ctx === 'queue' || (dlEditMode && ctx === 'dl');
+  const moveBtns = editing && ctx !== 'queue' ? `<div class="move-btns"><button data-a="up" aria-label="Subir ${esc(t.title)}" ${i === 0 ? 'disabled' : ''}>&#9650;</button><button data-a="down" aria-label="Bajar ${esc(t.title)}">&#9660;</button></div>` : '';
   const fav = isFav(t);
   if (t.live) return `<li class="track live ${current && current.id === t.id ? 'playing' : ''}" data-i="${i}">
     <button class="cover" data-a="play" aria-label="Escuchar ${esc(t.title)}"><img src="${esc(t.artwork || 'icons/icon-192.png')}" alt="" loading="lazy" onerror="this.src='icons/icon-192.png'"></button>
@@ -373,7 +376,7 @@ function trackRow(t, i, ctx) {
     <button class="cover" data-a="art" aria-label="Cambiar carátula de ${esc(t.title)}"><img src="${esc(artOf(t))}" alt="" loading="lazy"></button>
     <div class="meta"><strong>${esc(t.title)}</strong><span>${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''} ${t.duration ? '<span class="m-dur">· ' + fmt(t.duration) + '</span>' : ''}${t.fileInfo ? ' · ' + esc(t.fileInfo) : ''} ${tags}</span></div>
     <span class="c-dur">${t.duration ? fmt(t.duration) : ''}</span>${t.missing ? '' : `<button data-a="rplay" class="round-play" aria-label="Reproducir ${esc(t.title)}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button>`}<button data-a="more" class="more-btn" aria-label="Más opciones de ${esc(t.title)}" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
-    <div class="acts">
+    ${moveBtns}<div class="acts">
       ${editing ? `<button data-a="up" aria-label="Subir" ${i === 0 ? 'disabled' : ''}>&#9650;</button><button data-a="down" aria-label="Bajar">&#9660;</button>${ctx === 'queue' ? `<button data-a="play" aria-label="Reproducir ${esc(t.title)}">Play</button>` : '<button data-a="top">Al principio</button>'}<button data-a="edit" class="pen" aria-label="Editar ${esc(t.title)}">${PEN_SVG}</button><button data-a="del">Quitar</button>` : `
       ${t.missing ? '' : `<button data-a="play" aria-label="Reproducir ${esc(t.title)}">Play</button><button data-a="next" class="next-btn" aria-label="Reproducir ${esc(t.title)} a continuación">Siguiente</button><button data-a="radio" class="radio-btn" aria-label="Radio de ${esc(t.title)}">Radio</button>`}
       ${t.missing ? `<button data-a="sing" aria-label="Karaoke con ${esc(t.title)}">Cantar</button>` : `<button data-a="sing" class="kara-btn" aria-label="Karaoke con ${esc(t.title)}" ${lyricState(t) === true ? '' : 'hidden'}>${MIC_SVG}Karaoke</button>`}
@@ -433,6 +436,11 @@ function bindList(ul, list, ctx) {
     if (a === 'edit') openEdit(t, rerender);
     if (a === 'open') openIn(t);
     if (a === 'album') openAlbum(t);
+    if ((a === 'up' || a === 'down') && ctx === 'dl') {   // 3.10: cambiar de sitio las descargas
+      const j = a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= list.length) return;
+      const x = downloads.indexOf(list[i]), y = downloads.indexOf(list[j]); if (x < 0 || y < 0) return;
+      [downloads[x], downloads[y]] = [downloads[y], downloads[x]]; ls.set('cm_downloads', downloads); renderDownloads(); return;
+    }
     if (a === 'up' && i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; if (ctx !== 'queue') store.save(playlists); rerender(); }
     if (a === 'down' && i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; if (ctx !== 'queue') store.save(playlists); rerender(); }
     if (a === 'top') { list.unshift(list.splice(i, 1)[0]); store.save(playlists); rerender(); }
@@ -540,7 +548,7 @@ async function toggleFav(t) {
   const inSecs = secs.filter(p => p.tracks.some(x => x.id === t.id));
   if (inSecs.length && secs.length === 1) {
     inSecs.forEach(p => { p.tracks = p.tracks.filter(x => x.id !== t.id); });
-    store.save(playlists); toast('Quitada de favoritas'); return;
+    store.save(playlists); toast('Quitada de Corazones'); return;
   }
   if (secs.length === 1) { secs[0].tracks.push({ ...t }); store.save(playlists); toast(`Añadida a ${secs[0].name}`); return; }
   openAddDialog(t, 'fav');
@@ -655,7 +663,7 @@ $('#newPlBtn').onclick = () => { const n = $('#newPlName').value.trim(); if (!n)
 $('#plBack').onclick = renderPlaylists;
 $('#plPlay').onclick = () => { const i = openPl.tracks.findIndex(t => !t.missing); if (i >= 0) playQueue(openPl.tracks, i); else toast('Ninguna canción tiene fuente para sonar'); };
 $('#plDelete').onclick = () => {
-  if (openPl.kind === 'fav' && favSections().length === 1) return toast('Necesitas al menos un apartado de favoritas');
+  if (openPl.kind === 'fav' && favSections().length === 1) return toast('Necesitas al menos un apartado de Corazones');
   if (!confirm(`¿Borrar "${openPl.name}"?`)) return; playlists = playlists.filter(p => p !== openPl); store.save(playlists); renderPlaylists();
 };
 $('#plExport').onclick = () => {
@@ -726,7 +734,7 @@ let openAddDialog = function (t, kind) {
   pendingAdd = t;
   let opts = playlists.filter(p => (kind === 'fav') === (p.kind === 'fav'));
   if (!opts.length) { createPlaylist('Mi playlist'); opts = playlists.filter(p => p.kind !== 'fav'); }
-  $('#addTitle').textContent = kind === 'fav' ? 'Añadir a favoritas' : 'Añadir a playlist';
+  $('#addTitle').textContent = kind === 'fav' ? 'Añadir a Corazones' : 'Añadir a una lista';
   $('#addSel').innerHTML = opts.map(p => `<option value="${p.id}">${esc(p.name)}${p.tracks.some(x => x.id === t.id) ? ' (ya está)' : ''}</option>`).join('');
   $('#addDlg').showModal();
 }
@@ -1041,6 +1049,7 @@ $('#view-downloads').addEventListener('dragover', e => e.preventDefault());
 $('#view-downloads').addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) addLocalFiles(e.dataTransfer.files); });
 // Apartado "Descargadas": todas las canciones guardadas en el móvil, con buscador, filtros y orden
 let dlFilter = 'todas';
+$('#dlEdit').onclick = () => { dlEditMode = !dlEditMode; if (dlEditMode) { $('#dlSort').value = 'orden'; $('#dlSearch').value = ''; toast(tr('Toca las flechas para cambiar de sitio las canciones')); } renderDownloads(); };
 function dlVisible() {
   const q = normalizeText($('#dlSearch').value);
   let list = downloads.filter(t => dlFilter === 'todas' || (dlFilter === 'propias' ? t.local : !t.local));
@@ -1057,6 +1066,7 @@ function renderDownloads() {
   $('#dlCount').textContent = `${downloads.length} ${downloads.length === 1 ? 'canción' : 'canciones'}`;
   $('#dlSize').textContent = downloads.length ? ` · ${mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb.toFixed(1) + ' MB'} en el móvil` : '';
   $('#dlPlayAll').disabled = $('#dlShuffleAll').disabled = !list.length;
+  $('#dlEdit').classList.toggle('primary', dlEditMode); $('#dlEdit').querySelector('span').textContent = dlEditMode ? tr('Listo') : tr('Ordenar');
   bindList($('#downloads'), list, 'dl');
   if (!downloads.length) $('#downloads').innerHTML = '<p class="hint">Todavía no has descargado ninguna canción. Busca una y pulsa "Descargar MP3", o añade tus propios archivos aquí abajo.</p>';
   else if (!list.length) $('#downloads').innerHTML = '<p class="hint">Ninguna descarga coincide con la búsqueda.</p>';
@@ -1087,7 +1097,7 @@ function setCurrentInfo(t) {
   $('#npTitle').textContent = t.title; $('#npArtist').textContent = t.artist;
   $('#npArt').src = artOf(t); $('#kArt').src = artOf(t);
   $('#kSong').textContent = t.title; $('#kArtist').textContent = t.artist;
-  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, artwork: [{ src: artOf(t) }] });
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, artwork: [{ src: lockArtFor(t) }] });
   lockLine = ''; npLyIdx = -2;
   if ($('#view-karaoke').classList.contains('active') || lockLyr() || npStyle === 'letras') loadLyrics();
   if ($('#view-dj').classList.contains('active')) renderDj();
@@ -1262,6 +1272,48 @@ function mediaAction(a, pos) {
 }
 // Cuenta a Android (notificación y pantalla de bloqueo) y al navegador qué está sonando
 let lastSync = 0;
+// 3.10: con el móvil apagado o bloqueado, en la pantalla de bloqueo sale un tocadiscos con la carátula en el centro
+const lockArts = new Map();
+const lockVinyl = () => ls.get('cm_lockvinyl', true);
+function lockArtFor(t) {
+  if (!t || !lockVinyl()) return artOf(t);
+  const key = t.id + '|' + artOf(t);
+  if (lockArts.has(key)) return lockArts.get(key) || artOf(t);
+  lockArts.set(key, null);
+  drawTurntable(t).then(d => { lockArts.set(key, d); if (current === t) { try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, artwork: [{ src: d, sizes: '512x512', type: 'image/png' }] }); } catch {} syncMedia(); } }).catch(() => lockArts.set(key, ''));
+  if (lockArts.size > 40) lockArts.delete(lockArts.keys().next().value);
+  return artOf(t);
+}
+function drawTurntable(t) {
+  return new Promise((ok, ko) => {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+    const paint = img => {
+      const grd = g.createLinearGradient(0, 0, 512, 512); grd.addColorStop(0, '#3b1d6e'); grd.addColorStop(1, '#120826');
+      g.fillStyle = grd; g.fillRect(0, 0, 512, 512);
+      g.fillStyle = '#1b1030'; g.beginPath(); g.arc(240, 270, 222, 0, 7); g.fill();   // plato
+      g.fillStyle = '#0b0b0f'; g.beginPath(); g.arc(240, 270, 206, 0, 7); g.fill();   // disco
+      g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1.2;
+      for (let r = 92; r < 202; r += 6) { g.beginPath(); g.arc(240, 270, r, 0, 7); g.stroke(); }
+      g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 6; g.beginPath(); g.arc(240, 270, 160, -2.4, -1.9); g.stroke();
+      g.save(); g.beginPath(); g.arc(240, 270, 84, 0, 7); g.clip();
+      if (img) g.drawImage(img, 156, 186, 168, 168); else { g.fillStyle = '#9b5cff'; g.fillRect(156, 186, 168, 168); }
+      g.restore();
+      g.fillStyle = '#0b0b0f'; g.beginPath(); g.arc(240, 270, 8, 0, 7); g.fill();
+      g.strokeStyle = '#d9d9e3'; g.lineWidth = 10; g.lineCap = 'round';   // brazo
+      g.beginPath(); g.moveTo(455, 60); g.lineTo(440, 250); g.lineTo(350, 330); g.stroke();
+      g.fillStyle = '#d9d9e3'; g.beginPath(); g.arc(455, 60, 22, 0, 7); g.fill();
+      g.fillStyle = '#ff4f9a'; g.fillRect(332, 318, 34, 22);
+      try { ok(c.toDataURL('image/png')); } catch (e) { ko(e); }
+    };
+    const src = offlineArt[t.id] || customArt[t.id] || t.artwork;
+    if (!src) return paint(null);
+    const img = new Image(); if (!/^(data|blob):/.test(src)) img.crossOrigin = 'anonymous';
+    img.onload = () => paint(img);
+    img.onerror = () => paint(null);
+    img.src = src;
+  });
+}
+window.__cmLockArt = { lockArtFor, drawTurntable };
 function syncMedia() {
   const t = current; if (!t) return;
   lastSync = Date.now();
@@ -1277,10 +1329,10 @@ function syncMedia() {
   if (playing && !ls.get('cm_bar_hint', false)) { ls.set('cm_bar_hint', true); const hb = $('#barStyleBtn'); hb.classList.add('hint-pulse'); setTimeout(() => hb.classList.remove('hint-pulse'), 8000); }
   const bg = nativeBg();
   const artistLine = (lockLyr() && lockLine) ? lockLine : (t.artist || '');
-  if (lockLine && 'mediaSession' in navigator) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: artistLine, artwork: [{ src: artOf(t) }] }); } catch {} }
+  if (lockLine && 'mediaSession' in navigator) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: artistLine, artwork: [{ src: lockArtFor(t) }] }); } catch {} }
   if (playing) closedByUser = false;
   if (closedByUser) return;
-  if (bg && typeof bg.actualizar === 'function') bg.actualizar({ titulo: t.title, artista: artistLine, caratula: artOf(t), sonando: playing, posicion: pos, duracion: dur, pipAuto: pipAuto() }).catch(() => {});
+  if (bg && typeof bg.actualizar === 'function') bg.actualizar({ titulo: t.title, artista: artistLine, caratula: lockArtFor(t), sonando: playing, posicion: pos, duracion: dur, pipAuto: pipAuto() }).catch(() => {});
 }
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
@@ -2307,7 +2359,7 @@ $('#bkWhereDlg').addEventListener('click', e => { const b = e.target.closest('[d
 $('#bkWhereNow').onclick = async () => { await writeAutoBackup(true); renderBkWhere(); };
 $('#restoreFile3').onchange = e => { restoreFrom(e.target.files[0]); e.target.value = ''; };
 const goSettingsBk = () => { show('settings'); setTimeout(() => $('#bkWhereCard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80); };
-$('#hdrSettings').onclick = goSettingsBk; $('#homeSettings').onclick = goSettingsBk;
+$('#hdrSettings').onclick = goSettingsBk;
 renderBkWhere();
 window.__cmBk = { chooseBkPlace, bkWhere, autoBackupData, bkPrefKeys, restoreText, openBkWhere, renderBkWhere };
 // Copia dentro de la app que Android sube solo a la cuenta de Google del móvil (y iPhone a iCloud).
@@ -2398,7 +2450,7 @@ let rankCfg = ls.get('cm_rank', { name: '', friends: [] });
 const homeData = { top: null, artists: null, releases: null, feedArtists: null, at: 0 };
 let lastListened = '';
 function giveChips(n, reason) {
-  if (n > 0 && isPremium()) n *= 2;   // con premium las fichas valen el doble
+  if (n > 0 && premiumOn(premium)) n *= 2;   // con premium las fichas valen el doble (3.10: ya no hay premium)
   chipsSt = award(chipsSt, n, reason); ls.set('cm_chips', chipsSt);
   if ($('#view-home').classList.contains('active')) renderStats();
 }
@@ -2896,7 +2948,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.9.1';
+window.__cmVersion = '3.10';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -3937,7 +3989,7 @@ $('#newPlBtn').onclick = async () => {
   const n = $('#newPlName').value.trim() || await askPlaylistName(''); if (!n) return;
   createPlaylist(n); $('#newPlName').value = ''; renderPlaylists(); toast(`Playlist "${n}" creada`);
 };
-$('#newFavBtn').onclick = async () => { const n = await askName('Nombre del nuevo apartado de favoritas', ''); if (n) { createPlaylist(n, [], 'fav'); renderPlaylists(); toast('Apartado de favoritas creado'); } };
+$('#newFavBtn').onclick = async () => { const n = await askName('Nombre del nuevo apartado de Corazones', ''); if (n) { createPlaylist(n, [], 'fav'); renderPlaylists(); toast('Apartado de favoritas creado'); } };
 // En "Añadir a playlist" se puede crear una lista nueva con su nombre
 const _openAdd = openAddDialog;
 openAddDialog = function (t, kind) {
@@ -4453,7 +4505,22 @@ $('#profilePhoto').onclick = pickProfilePhoto; $('#profilePic').onclick = pickPr
 $('#profileNoPhoto').onclick = () => { profile.photo = ''; ls.set('cm_profile', profile); renderProfile(); };
 $('#homeLook').onclick = () => $('#lookBtn').click();
 $('#homePatryck').onclick = () => $('#patryckBtn').click();
-$('#homeSearch').onclick = () => { show('search'); setTimeout(() => $('#q')?.focus(), 80); };
+// 3.10: las dos espadas abren el combate de karaoke 1 vs 1, 2 vs 2, 3 vs 3 o 4 vs 4
+$('#homeSwords').onclick = () => $('#vsDlg').showModal();
+function setupVs(n) {
+  $('#vsDlg').close();
+  if (!current || current.missing) { show('search'); setTimeout(() => $('#q')?.focus(), 80); return toast(tr('Busca y pon una canción, y luego vuelve a tocar las espadas')); }
+  if (n === 1) {
+    $('#bModeTurns').checked = true;
+    $('#bPlayers').innerHTML = '<input placeholder="Jugador 1" aria-label="Jugador 1"><input placeholder="Jugador 2" aria-label="Jugador 2">';
+  } else {
+    $('#bModeTour').checked = true;
+    for (const [list, team] of [['#bTeamAList', 'A'], ['#bTeamBList', 'B']]) $(list).innerHTML = Array.from({ length: n }, (_, i) => `<input maxlength="24" placeholder="${team === 'A' ? 'Rojo' : 'Azul'} ${i + 1}" aria-label="Equipo ${team}, jugador ${i + 1}">`).join('');
+  }
+  battleModeUI(); openBattleDlg();
+  toast(`${n} vs ${n}`);
+}
+$('#vsDlg').onclick = e => { const b = e.target.closest('[data-vs]'); if (b) setupVs(+b.dataset.vs); };
 $('#homeBell').onclick = () => { ls.set('cm_bell_seen', bellKey()); $('#bellDot').hidden = true; $('#feedSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 const bellKey = () => (homeData.releases?.[0]?.id || '') + '|' + dayKey();
 function renderBell() { $('#bellDot').hidden = !homeData.releases?.length || ls.get('cm_bell_seen', '') === bellKey(); }
@@ -5021,7 +5088,10 @@ window.visualViewport?.addEventListener('resize', () => {
 
 // ---------- 3.1: rachas y premium (de momento sin cobro: se consigue con la racha, las fichas y códigos) ----------
 let premium = ls.get('cm_premium', { until: 0, log: [], used: [], claimed: 0 });
-const isPremium = () => premiumOn(premium);
+// 3.10: el usuario quita el premium: todo queda abierto para todos (temas incluidos) y no se ofrece nada de pago
+const NO_PREMIUM = true;
+document.documentElement.classList.add('sin-premium');
+const isPremium = () => NO_PREMIUM || premiumOn(premium);
 function savePremium() { ls.set('cm_premium', premium); paintPremium(); }
 function grantPremium(days, why) { premium = { ...addPremium(premium, days, why), claimed: premium.claimed || 0, used: premium.used || [], promo: premium.promo }; savePremium(); toast(`Premium activado ${days} días (${why})`); }
 function paintPremium() {

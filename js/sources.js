@@ -159,18 +159,22 @@ async function invidiousSearch(base, q, fetchFn) {
   const j = await getJSON(`${base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`, fetchFn);
   return (Array.isArray(j) ? j : []).filter(v => v.videoId).map(v => ytItem(v.videoId, v.title, v.author, v.lengthSeconds, `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`));
 }
+// 3.10: más rápido. Primero YouTube directo (5 s como mucho); si no responde, se pregunta a todos los
+// servidores a la vez y gana el primero que traiga canciones (antes se probaban de uno en uno).
+const timeLimit = (p, ms) => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('tarda demasiado')), ms))]);
 export async function searchYouTubeFree(q, fetchFn = fetch) {
-  const tries = [['d', 'youtube'], ...PIPED.map(b => ['p', b]), ...INVIDIOUS.map(b => ['i', b])];
-  if (ytFreeLast && ytFreeLast[0] !== 'd') tries.splice(1, 0, ytFreeLast);
-  let lastErr;
-  for (const [kind, base] of tries) {
-    try {
-      const list = (kind === 'd' ? await youtubeDirectSearch(q, fetchFn) : kind === 'p' ? await pipedSearch(base, q, fetchFn) : await invidiousSearch(base, q, fetchFn)).filter(isSong);
-      if (list.length) { ytFreeLast = [kind, base]; return list.slice(0, 15); }
-    } catch (e) { lastErr = e; }
-  }
-  if (lastErr) throw new Error('YouTube no responde ahora');
-  return [];
+  try {
+    const list = (await timeLimit(youtubeDirectSearch(q, fetchFn), 5000)).filter(isSong);
+    if (list.length) { ytFreeLast = ['d', 'youtube']; return list.slice(0, 15); }
+  } catch {}
+  const servers = [...PIPED.map(b => ['p', b]), ...INVIDIOUS.map(b => ['i', b])];
+  if (ytFreeLast && ytFreeLast[0] !== 'd') servers.sort((a, b) => (b[1] === ytFreeLast[1]) - (a[1] === ytFreeLast[1]));
+  const ask = ([kind, base]) => timeLimit(kind === 'p' ? pipedSearch(base, q, fetchFn) : invidiousSearch(base, q, fetchFn), 6000)
+    .then(l => { const list = l.filter(isSong); if (!list.length) throw new Error('vacío'); return [kind, base, list]; });
+  try {
+    const [kind, base, list] = await Promise.any(servers.map(ask));
+    ytFreeLast = [kind, base]; return list.slice(0, 15);
+  } catch { throw new Error('YouTube no responde ahora'); }
 }
 
 // Internet Archive: música con licencia libre o de dominio público (Creative Commons, netlabels,
@@ -307,12 +311,14 @@ export function ytVideoScore(c, want) {
   if (wt && !(ct.includes(wt) || wt.includes(ct) || rt.includes(wt))) s -= 5;   // si el título no cuadra, no es esa canción
   const raw = String(`${c.rawTitle || c.title} ${c.channel || ''}`).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const wantRaw = normalize(`${want.title} ${want.artist}`);
+  const cmp = x => normalize(cleanArtist(x)).replace(/\s+/g, ''), wa = cmp(want.artist), ca = cmp(c.artist), cch = cmp(c.channel);
+  if (wa && wa.length >= 3 && normalize(c.artist) !== normalize(want.artist) && (ca === wa || cch === wa || (ca && (ca.includes(wa) || wa.includes(ca))) || (cch && cch.includes(wa)))) s += 1.5;
   for (const w of EXTRA_WORDS) if (raw.includes(w) && !wantRaw.includes(w)) s -= w === 'version' || w === 'mix' || w === 'hora' ? 0.8 : 2.5;
   if (/official audio|audio oficial|\(audio\)|\[audio\]/.test(raw)) s += 1.2;
   else if (/official (music )?video|video oficial|videoclip oficial/.test(raw)) s += 0.8;
   if (/ - topic$|vevo/.test(String(c.channel || '').toLowerCase())) s += 0.8;
   if (want.duration && c.duration) { const d = Math.abs(want.duration - c.duration); s -= d <= 6 ? 0 : Math.min(3, d / 25); }
-  if (c.duration && (c.duration < 60 || c.duration > 900)) s -= 3;
+  if (c.videoId && c.duration && (c.duration < 60 || c.duration > 900)) s -= 3;   // en YouTube: fuera vídeos cortos o de horas
   return s;
 }
 export function pickYouTubeVideo(list, want) {
@@ -341,7 +347,8 @@ export async function searchAll(q, fetchFn = fetch, opts = {}) {
   if (opts.ytKey) jobs.unshift(searchYouTube(q, opts.ytKey, fetchFn));
   else if (opts.ytFree !== false) jobs.unshift(searchYouTubeFree(q, fetchFn));
   if (opts.spToken) jobs.push(searchSpotify(q, opts.spToken, fetchFn));
-  const res = await Promise.allSettled(jobs);
+  // 3.10: ninguna fuente lenta hace esperar a las demás más de 9 segundos
+  const res = await Promise.allSettled(jobs.map(j => timeLimit(j, 9000)));
   if (res.every(x => x.status === 'rejected')) throw new Error('No hay conexión con los buscadores. Revisa tu conexión a internet.');
   return rankForQuery(mergeResults(res.map(x => x.status === 'fulfilled' ? x.value : []), !!opts.fullOnly), q);
 }
@@ -400,10 +407,11 @@ export function score(cand, want) {
 }
 export async function matchTrack(want, fetchFn = fetch, opts = {}) {
   const list = (await searchAll(`${want.artist} ${want.title}`.trim(), fetchFn, opts).catch(() => [])).filter(c => !c.needsMatch && (c.full || !opts.fullOnly));
-  let best = null, bestS = 1.9;
+  // 3.10: que suene la canción que es: el título tiene que coincidir, el artista también (aunque esté
+  // escrito junto o con "VEVO"), fuera covers, karaokes, directos y remezclas, y con la misma duración
+  let best = null, bestS = 3.4;
   for (const c of list) {
-    let s = score(c, want);
-    // Si se conoce la duración, se prefiere la versión que dura lo mismo (no un directo ni un remix)
+    let s = ytVideoScore(c, { ...want, duration: 0 }) + (c.full ? 0.3 : 0);
     if (want.duration && c.duration) s -= Math.min(1.5, Math.abs(want.duration - c.duration) / 40);
     if (s > bestS) { best = c; bestS = s; }
   }

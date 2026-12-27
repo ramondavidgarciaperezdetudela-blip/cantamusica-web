@@ -1087,3 +1087,16 @@ html.is-playing .pet-box .pet-svg{animation:petDance .55s ease-in-out infinite a
 .prof-list li b{overflow-wrap:anywhere}
 .prof-list li span{font-size:.8em;opacity:.75;overflow-wrap:anywhere}
 #edOfficial{margin-top:6px}
+/* 3.10: combate 1v1-4v4, sin cuadro azul al tocar */
+*{-webkit-tap-highlight-color:transparent}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--acc,#a855f7);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc,#a855f7) 35%,transparent)}
+.vs-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.vs-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 8px;border-radius:18px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(135deg,rgba(168,85,247,.35),rgba(236,72,153,.25));color:inherit;font:inherit}
+.vs-btn b{font-size:1.5em}
+.vs-btn span{font-size:.85em;opacity:.8}
+html.sin-premium #tilePremium,html.sin-premium .go-prem,html.sin-premium #chipsCard,html.sin-premium #stkPrize,html.sin-premium #stkSwapCard,html.sin-premium #streakDlg .prem-state,html.sin-premium #stkPremium,html.sin-premium #stkBar,html.sin-premium #stkNext,html.sin-premium #profCard,html.sin-premium #fixProfiles{display:none!important}
+/* 3.10: los botones de descargar de las canciones con derechos y los del cuadro del enlace, del mismo color que "Descargar MP3" */
+.track .acts .cr-btn,#crDlg #crCopy,#crDlg #crOpen,#crDlg #crExt{background:linear-gradient(135deg,#ff4f9a,#9b5cff)!important;color:#fff!important;border-color:transparent!important;font-weight:600}
+.track .move-btns{display:flex;flex-direction:column;gap:4px;margin-left:4px}
+.track .move-btns button{width:34px;height:30px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(155,92,255,.3);color:#fff;font-size:14px;padding:0}
+.track .move-btns button:disabled{opacity:.3}

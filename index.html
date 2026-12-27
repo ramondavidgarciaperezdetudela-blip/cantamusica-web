@@ -25,19 +25,19 @@
 <main>
   <div id="restoreBanner" class="card restore-banner" hidden>
     <strong>¿Ya tenías RITMO?</strong>
-    <p class="hint">Si borraste la app, tus playlists y favoritas siguen guardadas en el móvil, en Descargas/CantaMusica/copia-cantamusica.json. Tócalo para recuperarlas. Si la guardaste en Google Drive, elígela desde Drive.</p>
+    <p class="hint">Si borraste la app, tus listas y corazones siguen guardadas en el móvil, en Descargas/CantaMusica/copia-cantamusica.json. Tócalo para recuperarlas. Si la guardaste en Google Drive, elígela desde Drive.</p>
     <div class="row"><label class="btn primary file-btn"><span>Recuperar mis listas</span><input id="restoreFile2" type="file" accept=".json,.cantamusica,application/json" hidden></label><button id="restoreSkip" class="btn">Empezar de cero</button></div>
   </div>
   <!-- Inicio -->
   <section id="view-home" class="view active">
     <div class="home-top">
       <button id="avatarBtn" class="avatar" aria-label="Tu foto y tu nombre"><img id="avatarImg" alt="" hidden><span id="avatarIni">C</span></button>
-      <div class="round-btns"><button id="homeSettings" class="round-btn" aria-label="Ajustes y copia de seguridad"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button><button id="homeLook" class="round-btn" aria-label="Cambiar el aspecto de la app"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c.8 0 1.5-.7 1.5-1.5 0-.4-.2-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg></button><button id="homePatryck" class="round-btn p-round" aria-label="Hablar con PATRYCK, el asistente">P</button><button id="homeSearch" class="round-btn" aria-label="Buscar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 9.5 16a6.5 6.5 0 0 0 4.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg></button><button id="homeBell" class="round-btn" aria-label="Novedades"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><i id="bellDot" class="bell-dot" hidden></i></button></div>
+      <div class="round-btns"><button id="homeLook" class="round-btn" aria-label="Cambiar el aspecto de la app"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c.8 0 1.5-.7 1.5-1.5 0-.4-.2-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg></button><button id="homePatryck" class="round-btn p-round" aria-label="Hablar con PATRYCK, el asistente">P</button><button id="homeSwords" class="round-btn" aria-label="Karaoke: combate 1 contra 1, 2 contra 2, 3 contra 3 o 4 contra 4"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 2l7.6 7.6-1.4 1.4L2 3.8V2h1zm18 0h1v1.8l-9.5 9.5 1.6 1.6-1.4 1.4-1.6-1.6-2.6 2.6.9.9-1.4 1.4-2.3-2.3-2.1 2.1L2 20.6l2.1-2.1-2.3-2.3 1.4-1.4.9.9 2.6-2.6-1.6-1.6 1.4-1.4 1.6 1.6L19.2 2H21zm-6.5 11.1l1.4-1.4 2.7 2.7 2.6-2.6 1.4 1.4-.9.9 2.3 2.3L22 20.6 20.6 22l-2.1-2.1-2.3 2.3-1.4-1.4.9-.9-2.6-2.6 1.4-1.4z"/></svg></button><button id="homeBell" class="round-btn" aria-label="Novedades"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><i id="bellDot" class="bell-dot" hidden></i></button></div>
     </div>
     <div class="home-head">
       <h2 id="homeHello">Hola</h2>
-      <div id="homeChips" class="chips pill-chips"><button type="button" class="chip on" data-hf="all">Todo</button><button type="button" class="chip" data-hf="artists">Nuevos artistas</button><button type="button" class="chip" data-hf="top">Éxitos</button><button type="button" class="chip" data-hf="releases">Destacados</button><button type="button" class="chip" data-hf="podcasts">Podcasts</button><button type="button" class="chip" data-hf="live">Radio FM</button></div>
-      <div class="home-sec" data-hs="foryou"><h3>Para ti</h3><div id="forYou" class="hscroll foryou"></div></div>
+      <div id="homeChips" class="chips pill-chips"><button type="button" class="chip on" data-hf="all">Todo</button><button type="button" class="chip" data-hf="artists">Nuevos artistas</button><button type="button" class="chip" data-hf="top">Éxitos</button><button type="button" class="chip" data-hf="releases">Destacados</button><button type="button" class="chip" data-hf="podcasts">Podcasts</button><button type="button" class="chip" data-hf="live">Radio en directo</button></div>
+      <div class="home-sec" data-hs="foryou"><h3>Solo para ti</h3><div id="forYou" class="hscroll foryou"></div></div>
       <div class="home-sec" data-hs="top"><div class="row between"><h3>Popular</h3><button id="topMore" class="link-btn">Ver todo</button></div><ul id="homeTop" class="tracks compact"></ul><button id="topPlay" class="btn small primary">Escuchar el top</button></div>
       <div class="home-stats" data-hs="all">
         <button id="streakCard" class="stat-card streak" aria-label="Racha de días escuchando música"><span class="stat-ic">&#9733;</span><b id="streakNum">0</b><span>días seguidos</span><small id="streakBest"></small><small id="streakGift" class="gift-line"></small></button>
@@ -45,31 +45,31 @@
       </div>
     </div>
     <div class="home-tiles" data-hs="all">
-      <button class="tile tile-streak" id="tileStreaks" onclick="window.__cmPrem.openStreaks()"><b>Rachas</b><span>Premios cada 60 días</span></button>
+      <button class="tile tile-streak" id="tileStreaks" onclick="window.__cmPrem.openStreaks()"><b>Rachas</b><span>Tus días seguidos</span></button>
       <button class="tile tile-prem" id="tilePremium" onclick="window.__cmPrem.openPremium()"><b>Premium</b><span class="prem-state">Versión gratis</span></button>
       <button class="tile" id="tileDj"><b>Sala DJ</b><span>Platos, pads y luces</span></button>
-      <button class="tile" id="tileLive"><b>Radio FM</b><span>Emisoras en directo</span></button>
+      <button class="tile" id="tileLive"><b>Radio en directo</b><span>Emisoras de todo el mundo</span></button>
       <button class="tile" id="tileWrap"><b>Tu resumen</b><span>Tu año y tus meses</span></button>
       <button class="tile" id="tileBlend"><b>Mezcla con amigos</b><span>Junta vuestros gustos</span></button>
       <button class="tile" id="tileRadio"><b>Radio</b><span>Canciones como la que suena</span></button>
-      <button class="tile" id="tileMonth"><b>Tu último mes</b><span>Lo que has escuchado</span></button>
-      <button class="tile" id="tileRank"><b>Ranking</b><span>Fichas y amigos</span></button>
+      <button class="tile" id="tileMonth"><b>Tus últimos días y meses</b><span>Lo que has escuchado</span></button>
+      <button class="tile" id="tileRank"><b>Ranking</b><span>Con tus amigos</span></button>
       <button class="tile" id="tileCode"><b>Pasar listas</b><span>Código o QR para otro móvil</span></button>
     </div>
     <div class="home-sec" id="irrSec" hidden><div class="row between"><h3>Tus canciones irresistibles</h3><button id="irrPlay" class="link-btn">Escuchar</button></div><p class="hint">Las que no paras de poner este mes.</p><ul id="homeIrr" class="tracks compact"></ul></div>
     <div class="home-sec" id="genreSec" data-hs="all"><h3>Estilos destacados</h3><div id="homeGenres" class="hscroll genres"><p class="hint">Cargando...</p></div></div>
     <div class="home-sec" data-hs="releases"><div class="row between"><h3>Lanzamientos destacados</h3><button class="btn small" data-reload="releases">Actualizar</button></div><div id="homeReleases" class="hscroll"><p class="hint">Cargando...</p></div></div>
-    <div class="home-sec" data-hs="artists"><h3>Mejores artistas</h3><div id="homeArtists" class="hscroll"><p class="hint">Cargando...</p></div></div>
-    <div class="home-sec" id="albumSec" data-hs="releases"><h3>Mejores álbumes</h3><div id="bestAlbums" class="hscroll"><p class="hint">Cargando...</p></div></div>
-    <div class="home-sec" id="plSec" data-hs="top"><h3>Mejores playlists</h3><div id="bestPlaylists" class="hscroll"><p class="hint">Cargando...</p></div></div>
-    <div class="home-sec" id="followSec" data-hs="artists"><div class="row between"><h3>Cuentas a seguir</h3><button id="followMine" class="link-btn">Siguiendo</button></div><p class="hint">Artistas parecidos a los que escuchas. Al seguirlos, sus novedades salen en tu feed.</p><div id="followList" class="hscroll follows"><p class="hint">Escucha algunas canciones y te recomiendo a quién seguir.</p></div></div>
+    <div class="home-sec" data-hs="artists"><h3>Mejores cantantes</h3><div id="homeArtists" class="hscroll"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" id="albumSec" data-hs="releases"><h3>Mejores portadas</h3><div id="bestAlbums" class="hscroll"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" id="plSec" data-hs="top"><h3>Mejores canciones</h3><div id="bestPlaylists" class="hscroll"><p class="hint">Cargando...</p></div></div>
+    <div class="home-sec" id="followSec" data-hs="artists"><div class="row between"><h3>Cantantes a seguir</h3><button id="followMine" class="link-btn">Siguiendo</button></div><p class="hint">Cantantes parecidos a los que escuchas. Al seguirlos, sus novedades salen en Canciones de racha.</p><div id="followList" class="hscroll follows"><p class="hint">Escucha algunas canciones y te recomiendo a quién seguir.</p></div></div>
     <div class="home-sec" id="podSec" data-hs="podcasts"><h3>Podcasts</h3>
       <form id="podForm" class="search"><input id="podQ" type="search" placeholder="Busca un podcast" aria-label="Busca un podcast"><button class="btn primary">Buscar</button></form>
       <div id="podList" class="hscroll"><p class="hint">Cargando...</p></div></div>
-    <div class="home-sec" data-hs="all" id="feedSec"><h3>Feed</h3><div id="homeFeed" class="feed"></div></div>
-    <div class="home-sec" id="monthSec" data-hs="all"><div class="row between"><h3>Escuchado el último mes</h3><button id="monthPlay" class="btn small">Escuchar</button></div><p id="monthSummary" class="hint"></p><ul id="homeMonth" class="tracks compact"></ul></div>
+    <div class="home-sec" data-hs="all" id="feedSec"><h3>Canciones de racha</h3><div id="homeFeed" class="feed"></div></div>
+    <div class="home-sec" id="monthSec" data-hs="all"><div class="row between"><h3>Canciones de los últimos días y meses</h3><button id="monthPlay" class="btn small">Escuchar</button></div><p id="monthSummary" class="hint"></p><ul id="homeMonth" class="tracks compact"></ul></div>
     <div class="home-sec" id="liveSec" data-hs="live">
-      <h3>Radio FM y emisoras en directo</h3>
+      <h3>Radio en directo</h3>
       <form id="liveForm" class="search"><input id="liveQ" type="search" placeholder="Busca una emisora" aria-label="Busca una emisora"><button class="btn primary">Buscar</button></form>
       <div id="liveChips" class="chips"><button type="button" class="chip on" data-live="pais">Mi país</button><button type="button" class="chip" data-live="pop">Pop</button><button type="button" class="chip" data-live="rock">Rock</button><button type="button" class="chip" data-live="dance">Dance</button><button type="button" class="chip" data-live="latin">Latina</button><button type="button" class="chip" data-live="jazz">Jazz</button><button type="button" class="chip" data-live="news">Noticias</button></div>
       <ul id="liveList" class="tracks"></ul>
@@ -140,11 +140,11 @@
   <section id="view-playlists" class="view">
     <div id="plLists">
       <h2 class="lib-title">Tu biblioteca</h2>
-      <div id="libChips" class="chips pill-chips"><button type="button" class="chip on" data-lf="all">Todo</button><button type="button" class="chip" data-lf="fav">Favoritas</button><button type="button" class="chip" data-lf="pl">Playlists</button><button type="button" class="chip" data-lf="dl">Descargas</button></div>
+      <div id="libChips" class="chips pill-chips"><button type="button" class="chip on" data-lf="all">Todo</button><button type="button" class="chip" data-lf="fav">Corazones</button><button type="button" class="chip" data-lf="pl">Listas</button><button type="button" class="chip" data-lf="dl">Descargas</button></div>
       <ul id="libSongs" class="tracks compact"></ul>
       <div class="row wrap lib-io"><button id="plImportGo" class="btn">Importar listas de otras apps</button><button id="plExportAll" class="btn">Exportar todas mis listas</button><button id="fixProfiles" class="btn">Revisar fichas de las canciones</button></div>
       <button id="mixOpen" class="btn primary mix-open"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 3h2v7H4V3zm0 11h2v7H4v-7zM2 10h6v2H2v-2zm9-7h2v3h-2V3zm0 7h2v11h-2V10zM9 6h6v2H9V6zm9-3h2v11h-2V3zm0 15h2v3h-2v-3zm-2-4h6v2h-6v-2z"/></svg><span>Mezclador: haz tu mix</span></button>
-      <div class="row between lib-fav"><h2>Mis favoritas</h2><button id="newFavBtn" class="btn">Nuevo apartado</button></div>
+      <div class="row between lib-fav"><h2>Mis corazones</h2><button id="newFavBtn" class="btn">Nuevo apartado</button></div>
       <ul id="favLists" class="cards lib-fav"></ul>
       <div class="row between lib-pl"><h2>Mis playlists</h2><button id="newPlBig" class="btn primary">+ Nueva playlist</button></div>
       <div class="row lib-pl">
@@ -240,12 +240,13 @@
       <div class="row">
         <button id="dlPlayAll" class="btn primary">Reproducir todas</button>
         <button id="dlShuffleAll" class="btn shuf-btn" aria-pressed="false">Aleatorio</button>
+        <button id="dlEdit" class="btn pen-btn" aria-label="Cambiar de sitio las canciones"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg> <span>Ordenar</span></button>
       </div>
     </div>
     <div class="dl-tools">
       <input id="dlSearch" type="search" placeholder="Buscar en mis descargas" aria-label="Buscar en mis descargas">
       <select id="dlSort" aria-label="Ordenar">
-        <option value="recientes">Más recientes</option><option value="titulo">Título</option><option value="artista">Artista</option>
+        <option value="recientes">Más recientes</option><option value="orden">Mi orden</option><option value="titulo">Título</option><option value="artista">Artista</option>
       </select>
     </div>
     <div id="dlFilter" class="chips">
@@ -264,7 +265,7 @@
     <p id="dlStatus" class="hint"></p>
     <div class="card">
       <h3>Mi biblioteca: exportar e importar</h3>
-      <p class="hint">Guarda en un solo archivo tus listas, favoritas, carátulas y canciones descargadas. Ábrelo en otro móvil, tablet u ordenador con RITMO y lo tendrás todo igual.</p>
+      <p class="hint">Guarda en un solo archivo tus listas, corazones, carátulas y canciones descargadas. Ábrelo en otro móvil, tablet u ordenador con RITMO y lo tendrás todo igual.</p>
       <label class="check"><input id="bkAudio" type="checkbox" checked> Incluir mis archivos de música (el archivo pesa más)</label>
       <div class="row">
         <button id="bkExport" class="btn primary">Exportar mi biblioteca</button>
@@ -317,7 +318,7 @@
     <h2>Ajustes</h2>
     <div class="card" id="bkWhereCard">
       <h3>Copia de seguridad (.json)</h3>
-      <p class="hint">Guarda todo tu progreso en un archivo: listas, favoritas, canciones guardadas, rachas, fichas, premium, letras, aspecto y ajustes. Con él lo recuperas todo si borras la app o la instalas en otro móvil.</p>
+      <p class="hint">Guarda todo tu progreso en un archivo: listas, corazones, canciones guardadas, rachas, fichas, premium, letras, aspecto y ajustes. Con él lo recuperas todo si borras la app o la instalas en otro móvil.</p>
       <p id="bkWhereState" class="hint bk-where-state"></p>
       <div class="row"><button id="bkWhereBtn" class="btn primary">Elegir dónde guardarla</button><button id="bkWhereNow" class="btn">Guardar copia ahora</button><label class="btn file-btn"><span>Recuperar desde un archivo</span><input id="restoreFile3" type="file" accept=".json,.cantamusica,application/json" hidden></label></div>
     </div>
@@ -354,7 +355,7 @@
     </div>
     <div class="card" id="autoBkCard">
       <div class="row between"><h3>Tus listas a salvo</h3><label class="switch"><input id="autoBk" type="checkbox" aria-label="Copia automática de tus listas"><span></span></label></div>
-      <p class="hint">Cada vez que cambias una playlist o tus favoritas, la app guarda una copia en Descargas/CantaMusica/copia-cantamusica.json. Ese archivo se queda en el móvil aunque borres la app: al volver a instalarla, toca "Recuperar mis listas" y elígelo.</p>
+      <p class="hint">Cada vez que cambias una lista o tus corazones, la app guarda una copia en Descargas/CantaMusica/copia-cantamusica.json. Ese archivo se queda en el móvil aunque borres la app: al volver a instalarla, toca "Recuperar mis listas" y elígelo.</p>
       <p class="hint">Si se borra el móvil entero o cambias de móvil: la copia también va a tu cuenta de Google con la copia de seguridad del móvil (en iPhone, a iCloud). Al instalar RITMO con la misma cuenta, tus listas vuelven solas. Para tenerla además en Google Drive, toca "Guardar en Google Drive".</p>
       <p id="autoBkState" class="hint"></p>
       <div class="row"><button id="autoBkNow" class="btn">Guardar copia ahora</button><button id="bkDrive" class="btn">Guardar en Google Drive</button><button id="bkCode" class="btn">Pasar listas con código o QR</button><label class="btn primary file-btn"><span>Recuperar mis listas</span><input id="restoreFile" type="file" accept=".json,.cantamusica,application/json" hidden></label></div>
@@ -595,6 +596,11 @@
   <button data-view="settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.1 12.9a7 7 0 0 0 0-1.8l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.6-.9L14.8 3h-4l-.4 2.6a7 7 0 0 0-1.5.9l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 1.8l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.5.9l.4 2.6h4l.4-2.6a7 7 0 0 0 1.6-.9l2.4 1 2-3.4-2.1-1.6zM12.8 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg><span>Ajustes</span></button>
 </nav>
 
+<dialog id="vsDlg" class="sheet vs-dlg">
+  <div class="sheet-head"><h3>Combate de karaoke</h3><form method="dialog"><button class="btn small">Cerrar</button></form></div>
+  <p class="hint">Elige cuántos cantáis en cada lado. Canta la canción que esté sonando y gana quien más puntos saque.</p>
+  <div class="vs-grid"><button type="button" class="vs-btn" data-vs="1"><b>1 vs 1</b><span>Mano a mano</span></button><button type="button" class="vs-btn" data-vs="2"><b>2 vs 2</b><span>Por parejas</span></button><button type="button" class="vs-btn" data-vs="3"><b>3 vs 3</b><span>Tres por equipo</span></button><button type="button" class="vs-btn" data-vs="4"><b>4 vs 4</b><span>Cuatro por equipo</span></button></div>
+</dialog>
 <dialog id="addDlg">
   <form method="dialog">
     <h3 id="addTitle">Añadir a playlist</h3>
@@ -650,7 +656,7 @@
 <dialog id="codeDlg" class="sheet code-dlg">
   <div class="sheet-head"><h3>Pasar listas a otro móvil</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
   <h4>En este móvil: tu código</h4>
-  <p class="hint">Tus playlists y favoritas caben en este código. Cópialo y mándalo por WhatsApp o correo, o enseña el QR al otro móvil. No hace falta cuenta.</p>
+  <p class="hint">Tus listas y corazones caben en este código. Cópialo y mándalo por WhatsApp o correo, o enseña el QR al otro móvil. No hace falta cuenta.</p>
   <div id="codeQr" class="code-qr"></div>
   <textarea id="codeOut" readonly rows="3" aria-label="Código de tus listas"></textarea>
   <div class="row"><button id="codeCopy" type="button" class="btn primary">Copiar código</button><button id="codeShare" type="button" class="btn">Enviar código</button></div>
@@ -675,7 +681,7 @@
   <div class="sheet-head"><h3>Tu resumen</h3><form method="dialog"><button class="btn small" value="cancel">Cerrar</button></form></div>
   <div id="wrapPeriods" class="chips pill-chips"></div>
   <div id="wrapBody"></div>
-  <div class="row"><button id="wrapPlay" class="btn primary">Escuchar tus favoritas</button><button id="wrapList" class="btn">Guardar como playlist</button><button id="wrapShare" class="btn">Compartir</button></div>
+  <div class="row"><button id="wrapPlay" class="btn primary">Escuchar tus corazones</button><button id="wrapList" class="btn">Guardar como playlist</button><button id="wrapShare" class="btn">Compartir</button></div>
 </dialog>
 <dialog id="giftDlg" class="sheet gift-dlg">
   <div class="gift-fx" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -710,12 +716,12 @@
     <button data-go="books"><b>Libros</b><span>Lee mientras suena</span></button>
     <button data-go="dj"><b>Sala DJ</b><span>Platos y fusión</span></button>
     <button data-go="karaoke"><b>Karaoke</b><span>Canta con la letra</span></button>
-    <button data-go="streaks" class="go-streak"><b>Rachas</b><span>Premios cada 60 días</span></button>
+    <button data-go="streaks" class="go-streak"><b>Rachas</b><span>Tus días seguidos</span></button>
     <button data-go="pet" class="go-pet"><b>Mascota</b><span>Elige la tuya y ponle nombre</span></button>
     <button data-go="premium" class="go-prem"><b>Premium</b><span>Gratis con racha o fichas</span></button>
     <button data-go="wrap"><b>Tu resumen</b><span>Tu año y tus meses</span></button>
     <button data-go="podcasts"><b>Podcasts</b><span>Episodios completos</span></button>
-    <button data-go="live"><b>Radio FM</b><span>Emisoras en directo</span></button>
+    <button data-go="live"><b>Radio en directo</b><span>Emisoras de todo el mundo</span></button>
     <button data-go="car"><b>Modo coche</b><span>Botones enormes</span></button>
     <button data-go="twin"><b>Gemelo musical</b><span>Compara gustos con amigos</span></button>
     <button data-go="settings"><b>Ajustes</b><span>Personalizar y más</span></button>
@@ -820,7 +826,7 @@
     <p class="hint">Cada 60 días seguidos escuchando música eliges uno:</p>
     <div class="row wrap"><button id="stkTakePrem" class="btn primary">7 días de premium</button><button id="stkTakeChips" class="btn">50 fichas</button></div>
   </div>
-  <div class="card">
+  <div class="card" id="stkSwapCard">
     <h4>Cambiar fichas por premium</h4>
     <p class="hint">Tienes <b id="stkChips">0</b> fichas. Cada 2000 fichas se cambian por 7 días de premium.</p>
     <button id="stkSwap" class="btn primary">Cambiar 2000 fichas por premium</button>
