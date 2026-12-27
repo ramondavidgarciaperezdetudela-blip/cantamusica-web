@@ -117,6 +117,37 @@ export const ytItem = (videoId, title, channel, secs, thumb) => ({
   artwork: thumb || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, source: 'YouTube', full: true, downloadable: false,
 });
 const isSong = t => !t.duration || (t.duration >= 60 && t.duration <= 900);   // fuera directos y vídeos de horas
+// 3.8.1: búsqueda directa en YouTube (la misma que usa su web), sin depender de servidores Piped/Invidious,
+// que se caen a menudo. En la app del móvil va por la conexión nativa. Solo se leen títulos e ids:
+// la canción se escucha con el reproductor oficial de YouTube.
+const YT_CLIENT = { clientName: 'WEB', clientVersion: '2.20261201.00.00', hl: 'es', gl: 'ES' };
+const ytRuns = t => t?.simpleText || (t?.runs || []).map(r => r.text).join('') || '';
+const ytDur = s => String(s || '').split(':').reduce((a, x) => a * 60 + (+x || 0), 0);
+export function parseYTSearch(j) {
+  const out = [], seen = new Set();
+  const walk = o => {
+    if (!o || typeof o !== 'object' || out.length >= 20) return;
+    const v = o.videoRenderer;
+    if (v?.videoId) { if (!seen.has(v.videoId)) { seen.add(v.videoId); out.push(ytItem(v.videoId, ytRuns(v.title), ytRuns(v.ownerText || v.longBylineText || v.shortBylineText), ytDur(v.lengthText?.simpleText), v.thumbnail?.thumbnails?.at?.(-1)?.url)); } return; }
+    for (const k in o) walk(o[k]);
+  };
+  walk(j); return out;
+}
+async function ytPost(body, fetchFn, ms = 9000) {
+  const url = 'https://www.youtube.com/youtubei/v1/search?prettyPrint=false';
+  const http = typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
+  if (http && fetchFn === fetch && http.post) {
+    const r = await http.post({ url, headers: { 'Content-Type': 'application/json' }, data: body, connectTimeout: ms, readTimeout: ms });
+    if (r.status >= 400) throw new Error('HTTP ' + r.status);
+    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+  }
+  const r = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+}
+export async function youtubeDirectSearch(q, fetchFn = fetch) {
+  const j = await ytPost({ context: { client: YT_CLIENT }, query: q, params: 'EgIQAQ==' }, fetchFn);
+  return parseYTSearch(j);
+}
 async function pipedSearch(base, q, fetchFn) {
   const j = await getJSON(`${base}/search?q=${encodeURIComponent(q)}&filter=music_songs`, fetchFn);
   let items = (j.items || []).filter(i => i.url?.includes('watch?v='));
@@ -128,12 +159,12 @@ async function invidiousSearch(base, q, fetchFn) {
   return (Array.isArray(j) ? j : []).filter(v => v.videoId).map(v => ytItem(v.videoId, v.title, v.author, v.lengthSeconds, `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`));
 }
 export async function searchYouTubeFree(q, fetchFn = fetch) {
-  const tries = [...PIPED.map(b => ['p', b]), ...INVIDIOUS.map(b => ['i', b])];
-  if (ytFreeLast) tries.unshift(ytFreeLast);
+  const tries = [['d', 'youtube'], ...PIPED.map(b => ['p', b]), ...INVIDIOUS.map(b => ['i', b])];
+  if (ytFreeLast && ytFreeLast[0] !== 'd') tries.splice(1, 0, ytFreeLast);
   let lastErr;
   for (const [kind, base] of tries) {
     try {
-      const list = (kind === 'p' ? await pipedSearch(base, q, fetchFn) : await invidiousSearch(base, q, fetchFn)).filter(isSong);
+      const list = (kind === 'd' ? await youtubeDirectSearch(q, fetchFn) : kind === 'p' ? await pipedSearch(base, q, fetchFn) : await invidiousSearch(base, q, fetchFn)).filter(isSong);
       if (list.length) { ytFreeLast = [kind, base]; return list.slice(0, 15); }
     } catch (e) { lastErr = e; }
   }

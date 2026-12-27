@@ -5395,7 +5395,7 @@ const audioDB = {
 
 return { store, audioDB };
 })();
-const { APP_NAME, jsonp, searchAudius, searchItunes, cleanYTTitle, searchYouTube, ytItem, searchYouTubeFree, searchArchive, searchCcMixter, searchSpotify, searchDeezer, toFullOnly, mergeResults, queryScore, rankForQuery, searchAll, openInLinks, recognize, normalize, score, matchTrack, lyricsTitle, fetchLyrics, pickLyrics, hasLyrics, findCover, albumTracks, smallArtwork, chartTracks, ytPlaylistFree, searchArchiveVideos, translateLines } = (() => {
+const { APP_NAME, jsonp, searchAudius, searchItunes, cleanYTTitle, searchYouTube, ytItem, parseYTSearch, youtubeDirectSearch, searchYouTubeFree, searchArchive, searchCcMixter, searchSpotify, searchDeezer, toFullOnly, mergeResults, queryScore, rankForQuery, searchAll, openInLinks, recognize, normalize, score, matchTrack, lyricsTitle, fetchLyrics, pickLyrics, hasLyrics, findCover, albumTracks, smallArtwork, chartTracks, ytPlaylistFree, searchArchiveVideos, translateLines } = (() => {
 // Fuentes de música con licencia o con API oficial
 const APP_NAME = 'CantaMusica';
 let AUDIUS = 'https://api.audius.co/v1';
@@ -5515,6 +5515,37 @@ const ytItem = (videoId, title, channel, secs, thumb) => ({
   artwork: thumb || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, source: 'YouTube', full: true, downloadable: false,
 });
 const isSong = t => !t.duration || (t.duration >= 60 && t.duration <= 900);   // fuera directos y vídeos de horas
+// 3.8.1: búsqueda directa en YouTube (la misma que usa su web), sin depender de servidores Piped/Invidious,
+// que se caen a menudo. En la app del móvil va por la conexión nativa. Solo se leen títulos e ids:
+// la canción se escucha con el reproductor oficial de YouTube.
+const YT_CLIENT = { clientName: 'WEB', clientVersion: '2.20261201.00.00', hl: 'es', gl: 'ES' };
+const ytRuns = t => t?.simpleText || (t?.runs || []).map(r => r.text).join('') || '';
+const ytDur = s => String(s || '').split(':').reduce((a, x) => a * 60 + (+x || 0), 0);
+function parseYTSearch(j) {
+  const out = [], seen = new Set();
+  const walk = o => {
+    if (!o || typeof o !== 'object' || out.length >= 20) return;
+    const v = o.videoRenderer;
+    if (v?.videoId) { if (!seen.has(v.videoId)) { seen.add(v.videoId); out.push(ytItem(v.videoId, ytRuns(v.title), ytRuns(v.ownerText || v.longBylineText || v.shortBylineText), ytDur(v.lengthText?.simpleText), v.thumbnail?.thumbnails?.at?.(-1)?.url)); } return; }
+    for (const k in o) walk(o[k]);
+  };
+  walk(j); return out;
+}
+async function ytPost(body, fetchFn, ms = 9000) {
+  const url = 'https://www.youtube.com/youtubei/v1/search?prettyPrint=false';
+  const http = typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
+  if (http && fetchFn === fetch && http.post) {
+    const r = await http.post({ url, headers: { 'Content-Type': 'application/json' }, data: body, connectTimeout: ms, readTimeout: ms });
+    if (r.status >= 400) throw new Error('HTTP ' + r.status);
+    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+  }
+  const r = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+}
+async function youtubeDirectSearch(q, fetchFn = fetch) {
+  const j = await ytPost({ context: { client: YT_CLIENT }, query: q, params: 'EgIQAQ==' }, fetchFn);
+  return parseYTSearch(j);
+}
 async function pipedSearch(base, q, fetchFn) {
   const j = await getJSON(`${base}/search?q=${encodeURIComponent(q)}&filter=music_songs`, fetchFn);
   let items = (j.items || []).filter(i => i.url?.includes('watch?v='));
@@ -5526,12 +5557,12 @@ async function invidiousSearch(base, q, fetchFn) {
   return (Array.isArray(j) ? j : []).filter(v => v.videoId).map(v => ytItem(v.videoId, v.title, v.author, v.lengthSeconds, `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`));
 }
 async function searchYouTubeFree(q, fetchFn = fetch) {
-  const tries = [...PIPED.map(b => ['p', b]), ...INVIDIOUS.map(b => ['i', b])];
-  if (ytFreeLast) tries.unshift(ytFreeLast);
+  const tries = [['d', 'youtube'], ...PIPED.map(b => ['p', b]), ...INVIDIOUS.map(b => ['i', b])];
+  if (ytFreeLast && ytFreeLast[0] !== 'd') tries.splice(1, 0, ytFreeLast);
   let lastErr;
   for (const [kind, base] of tries) {
     try {
-      const list = (kind === 'p' ? await pipedSearch(base, q, fetchFn) : await invidiousSearch(base, q, fetchFn)).filter(isSong);
+      const list = (kind === 'd' ? await youtubeDirectSearch(q, fetchFn) : kind === 'p' ? await pipedSearch(base, q, fetchFn) : await invidiousSearch(base, q, fetchFn)).filter(isSong);
       if (list.length) { ytFreeLast = [kind, base]; return list.slice(0, 15); }
     } catch (e) { lastErr = e; }
   }
@@ -5892,7 +5923,7 @@ async function translateLines(lines, to = 'es', fetchFn = fetch) {
   return { lines: out, from: src, same: src && src.split('-')[0] === to.split('-')[0] };
 }
 
-return { APP_NAME, jsonp, searchAudius, searchItunes, cleanYTTitle, searchYouTube, ytItem, searchYouTubeFree, searchArchive, searchCcMixter, searchSpotify, searchDeezer, toFullOnly, mergeResults, queryScore, rankForQuery, searchAll, openInLinks, recognize, normalize, score, matchTrack, lyricsTitle, fetchLyrics, pickLyrics, hasLyrics, findCover, albumTracks, smallArtwork, chartTracks, ytPlaylistFree, searchArchiveVideos, translateLines };
+return { APP_NAME, jsonp, searchAudius, searchItunes, cleanYTTitle, searchYouTube, ytItem, parseYTSearch, youtubeDirectSearch, searchYouTubeFree, searchArchive, searchCcMixter, searchSpotify, searchDeezer, toFullOnly, mergeResults, queryScore, rankForQuery, searchAll, openInLinks, recognize, normalize, score, matchTrack, lyricsTitle, fetchLyrics, pickLyrics, hasLyrics, findCover, albumTracks, smallArtwork, chartTracks, ytPlaylistFree, searchArchiveVideos, translateLines };
 })();
 const { EQ_BANDS, EQ_PRESETS, AudioEngine, Scorer, lineVerdict } = (() => {
 const EQ_BANDS = [60, 230, 910, 3600, 14000];
@@ -7984,7 +8015,7 @@ const handlers = {
   onPlay: () => { $('#playBtn').innerHTML = '&#10074;&#10074;'; $('#playBtn').setAttribute('aria-label', 'Pausa'); if (mode === 'yt') setTimeout(syncMedia, 0); },
   onPause: () => { $('#playBtn').innerHTML = '&#9654;'; $('#playBtn').setAttribute('aria-label', 'Reproducir'); if (mode === 'yt') setTimeout(syncMedia, 0); },
   onEnded: () => onEnded(),
-  onError: () => { toast('YouTube no deja reproducir este vídeo aquí, paso al siguiente'); next(); },
+  onError: () => ytEmbedFailed(),
 };
 const yt = new YTPlayer($('#ytBox'), handlers);
 const player = {
@@ -8959,7 +8990,10 @@ function notifySong(t) {
   }
 }
 let lockRecursion = false;
+let qFromNav = false;
 async function playQueue(list, i) {
+  if (!qFromNav && typeof chorusStarting !== 'undefined' && !chorusStarting) chorusQ = null;   // "Solo estribillos" solo sigue al pasar de canción
+  qFromNav = false;
   queue = list; qi = i;
   let t = list[i]; if (!t || t.missing) return next();
   setCurrentInfo(t);
@@ -9034,14 +9068,15 @@ $('#plShuffle').onclick = () => openPl && shuffleList(openPl.tracks);
 $('#repeatBtn').onclick = () => { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; ls.set('cm_repeat', repeat); renderModes(); toast(REPEAT_LABEL[repeat]); };
 const playable = () => queue.map((t, j) => j).filter(j => !queue[j].missing);
 function next(auto = false) {
-  const idx = playable(); if (!idx.length) return;
+  qFromNav = true;
+  const idx = playable(); if (!idx.length) { qFromNav = false; return; }
   if (shuffle && idx.length > 1) { let j; do { j = idx[Math.floor(Math.random() * idx.length)]; } while (j === qi); return playQueue(queue, j); }
   const after = idx.find(j => j > qi);
   if (after !== undefined) return playQueue(queue, after);
   if (radioOn && auto && !radioBusy) return extendRadio().then(added => { if (added) next(auto); });
   if (repeat === 'all' || !auto) return playQueue(queue, idx[0]);
 }
-function prev() { if (player.currentTime > 3) { player.currentTime = 0; return; } const idx = playable(); const before = idx.filter(j => j < qi).pop(); playQueue(queue, before !== undefined ? before : idx[idx.length - 1]); }
+function prev() { if (player.currentTime > 3) { player.currentTime = 0; return; } qFromNav = true; const idx = playable(); const before = idx.filter(j => j < qi).pop(); playQueue(queue, before !== undefined ? before : idx[idx.length - 1]); }
 async function onEnded() {
   await finishRecording();
   if (battle && !battle.finished) return endTurn();
@@ -10737,7 +10772,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.8';
+window.__cmVersion = '3.9';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -11411,12 +11446,12 @@ window.__cmTour = { get t() { return battle?.mode === 'torneo' ? battle : null; 
 // 3.7: ideas de la versión hecha con Muse, funcionando de verdad
 // =====================================================================
 // ----- Solo estribillos: 30 segundos de cada canción, empezando por el estribillo -----
-let chorusQ = null, chorusAt = -1, chorusFor = null;
+let chorusQ = null, chorusAt = -1, chorusFor = null, chorusStarting = false;
 const CHORUS_SECS = 30;
 function startChorus(list) {
   const i = (list || []).findIndex(t => !t.missing); if (i < 0) return toast(tr('No hay canciones para escuchar'));
   if (shuffle) setShuffle(false, true);
-  chorusQ = list; chorusFor = null; chorusAt = -1; playQueue(list, i);
+  chorusQ = list; chorusFor = null; chorusAt = -1; chorusStarting = true; playQueue(list, i); chorusStarting = false;
   toast(tr('Solo estribillos: 30 segundos de cada canción'));
 }
 async function seekChorus(t) {
@@ -11530,7 +11565,7 @@ for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#paintCv').a
 $('#paintClear').onclick = () => { paintReady = false; openPaint(); };
 $('#paintMirror').onclick = () => { paintMirror = !paintMirror; $('#paintMirror').setAttribute('aria-pressed', String(paintMirror)); toast(paintMirror ? tr('Espejo activado') : tr('Espejo quitado')); };
 $('#paintSave').onclick = async () => { const blob = await new Promise(r => $('#paintCv').toBlob(r, 'image/png')); window.__lastImg = { name: 'dibujo-ritmo.png', size: blob?.size || 0 }; await saveBlob(blob, 'dibujo-ritmo.png'); };
-window.__cm37 = { get current() { return current; }, startChorus, get chorus() { return { q: !!chorusQ, at: chorusAt, last: window.__cmChorusLast }; }, openTv, openCar, openTwin, openPaint, tasteCode };
+window.__cm37 = { get current() { return current; }, ytEmbedFailed: () => ytEmbedFailed(), get queue() { return queue; }, startChorus, get chorus() { return { q: !!chorusQ, at: chorusAt, last: window.__cmChorusLast }; }, openTv, openCar, openTwin, openPaint, tasteCode };
 
 
 // =====================================================================
@@ -11655,6 +11690,24 @@ function olLeaveRoom() { if (OL.room) OL.rt.remove(OL.room); OL.room = null; OL.
 $('#olLeave').onclick = () => { olLeaveRoom(); olEnterLobby(); };
 $('#olLeaveAll').onclick = () => { olLeaveRoom(); OL.rt?.close(); OL.rt = null; OL.lobby = null; $('#onlineDlg').close(); toast(tr('Desconectado del karaoke en línea')); };
 window.__cmOnline = { OL, openOnline, paintLobby, paintRoom };
+
+// 3.8.1: si YouTube no deja poner un vídeo dentro de la app (lo bloquea su dueño), se prueba otro
+// vídeo de la misma canción (audio oficial, letra...) antes de pasar a la siguiente
+const ytTried = new Map();
+async function ytEmbedFailed() {
+  const t = current;
+  if (!t?.videoId) { toast('YouTube no deja reproducir este vídeo aquí, paso al siguiente'); return next(); }
+  const key = `${t.artist}|${t.title}`; const tried = ytTried.get(key) || new Set([t.videoId]); tried.add(t.videoId); ytTried.set(key, tried);
+  if (tried.size <= 4) {
+    toast(tr('Este vídeo no se puede poner aquí. Busco otra versión de la misma canción...'));
+    try {
+      const alts = await searchYouTubeFree(`${t.artist} ${lyricsTitle(t.title)} audio`, fetch);
+      const alt = alts.find(a => !tried.has(a.videoId) && score(a, t) > 1.5);
+      if (alt && current === t) { const nt = { ...alt, title: t.title, artist: t.artist, artwork: t.artwork || alt.artwork, id: t.id }; queue[qi] = nt; qFromNav = true; return playQueue(queue, qi); }
+    } catch {}
+  }
+  toast('YouTube no deja reproducir esta canción aquí, paso a la siguiente'); next();
+}
 
 // ---------- Arranque ----------
 function netState() { $('#netState').textContent = navigator.onLine ? 'En línea' : 'Sin conexión'; }
@@ -12158,6 +12211,8 @@ $('#micBtn').addEventListener('click', () => setTimeout(() => wakePause(!!engine
 if (isNative()) setTimeout(wakeStart, 1500);
 document.addEventListener('pointerdown', () => wakeStart(), { once: true, capture: true });
 // Al pasar a la 2.9 PATRYCK vuelve a hablar en voz alta (antes venía callado)
+// 3.9: el usuario quiere siempre la canción entera; si el ajuste se quedó apagado, se vuelve a encender una vez
+if (!ls.get('cm_v39', false)) { ls.set('cm_v39', true); const st = settings(); if (st.fullOnly === false) { st.fullOnly = true; ls.set('cm_settings', st); } }
 if (!ls.get('cm_v29', false)) { ls.set('cm_v29', true); ls.set('cm_pvoice', true); }
 paintWake();
 window.__cmWake = { get state() { return { on: wake.on, paused: wake.paused, native: wake.native, awaiting: wake.awaitUntil > Date.now(), duck: duckF }; }, heard: wakeHeard, start: wakeStart, stop: wakeStop };
@@ -12761,7 +12816,7 @@ applyCoversMove();
     else show(['home', 'search', 'playlists', 'downloads', 'karaoke', 'dj'].includes(sv) ? sv : 'home');
   }
 }
-window.__cm = { mediaAction, applyUi, renderTops, renderFollows, get follows() { return follows; }, openWrap, get stats() { return statsSt; }, set stats(v) { statsSt = v; }, fuseNow, renderFuse, giveGift, openSongQr, openBlend, setVol, get volLevel() { return volLevel; }, songFromLink, renderIrr, renderGenres, get giftCfg() { return giftCfg; }, renderStats, renderLibrary, renderForYou, get profile() { return profile; }, get homeFilter() { return homeFilter; }, get history() { return listenHist; }, get streak() { return streak; }, get chips() { return chipsSt; }, playNext, startRadio, openCode, applyCode, playPad, applyPreset, get npStyle() { return npStyle; }, renderHome, homeData, trackListen, updateKeepOn, writeAutoBackup, scheduleAutoBackup, get lookCfg() { return lookCfg; }, openLook, askName, mixer, openMixer, get pbCfg() { return pbCfg; }, applyButtons, songButtons, pHandle, shareSong, songLink, notifySong, goShortcut, setLang, get books() { return books; }, applyBackground, get bgCfg() { return bgCfg; }, syncMedia, setPip, get pipActive() { return pipActive; }, get playlists() { return playlists; }, get games() { return games; }, openNowPlaying, quality, xfade, get crossing() { return crossing; }, eqState: () => eqState, get downloads() { return downloads; }, player, get queue() { return queue; }, get qi() { return qi; }, next, prev, setSleep, sleep, get battle() { return battle; }, get lyricLines() { return lyricLines; }, scorer, engine, playQueue, show };
+window.__cm = { get lastResults() { return lastResults; }, playQueue: (l, i) => playQueue(l, i), mediaAction, applyUi, renderTops, renderFollows, get follows() { return follows; }, openWrap, get stats() { return statsSt; }, set stats(v) { statsSt = v; }, fuseNow, renderFuse, giveGift, openSongQr, openBlend, setVol, get volLevel() { return volLevel; }, songFromLink, renderIrr, renderGenres, get giftCfg() { return giftCfg; }, renderStats, renderLibrary, renderForYou, get profile() { return profile; }, get homeFilter() { return homeFilter; }, get history() { return listenHist; }, get streak() { return streak; }, get chips() { return chipsSt; }, playNext, startRadio, openCode, applyCode, playPad, applyPreset, get npStyle() { return npStyle; }, renderHome, homeData, trackListen, updateKeepOn, writeAutoBackup, scheduleAutoBackup, get lookCfg() { return lookCfg; }, openLook, askName, mixer, openMixer, get pbCfg() { return pbCfg; }, applyButtons, songButtons, pHandle, shareSong, songLink, notifySong, goShortcut, setLang, get books() { return books; }, applyBackground, get bgCfg() { return bgCfg; }, syncMedia, setPip, get pipActive() { return pipActive; }, get playlists() { return playlists; }, get games() { return games; }, openNowPlaying, quality, xfade, get crossing() { return crossing; }, eqState: () => eqState, get downloads() { return downloads; }, player, get queue() { return queue; }, get qi() { return qi; }, next, prev, setSleep, sleep, get battle() { return battle; }, get lyricLines() { return lyricLines; }, scorer, engine, playQueue, show };
 
 $('#onlyDl').checked = ls.get('cm_onlydl', false);
 $('#onlyDl').onchange = e => { ls.set('cm_onlydl', e.target.checked); if ($('#q').value.trim()) $('#searchForm').requestSubmit(); };

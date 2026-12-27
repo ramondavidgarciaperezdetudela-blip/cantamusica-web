@@ -1,5 +1,5 @@
 import { isMp3Blob, toMp3 } from './mp3.js';
-import { ytItem, hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks, translateLines } from './sources.js';
+import { ytItem, score, hasLyrics, toFullOnly, searchYouTubeFree, searchArchive, searchCcMixter, searchAll, matchTrack, fetchLyrics, lyricsTitle, searchArchiveVideos, ytPlaylistFree, jsonp as jsonpGet, findCover, recognize, searchAudius, searchItunes, searchYouTube, searchSpotify, searchDeezer, openInLinks, albumTracks, smallArtwork, chartTracks, translateLines } from './sources.js';
 import { Games } from './games.js';
 import { Realtime, checkNick, roomCode, randomId, presenceList, openRooms, onlineRanking, publicSong, sendReport, ROOM_MAX } from './online.js';
 import { Mixer } from './mixer.js';
@@ -109,7 +109,7 @@ const handlers = {
   onPlay: () => { $('#playBtn').innerHTML = '&#10074;&#10074;'; $('#playBtn').setAttribute('aria-label', 'Pausa'); if (mode === 'yt') setTimeout(syncMedia, 0); },
   onPause: () => { $('#playBtn').innerHTML = '&#9654;'; $('#playBtn').setAttribute('aria-label', 'Reproducir'); if (mode === 'yt') setTimeout(syncMedia, 0); },
   onEnded: () => onEnded(),
-  onError: () => { toast('YouTube no deja reproducir este vídeo aquí, paso al siguiente'); next(); },
+  onError: () => ytEmbedFailed(),
 };
 const yt = new YTPlayer($('#ytBox'), handlers);
 const player = {
@@ -1084,7 +1084,10 @@ function notifySong(t) {
   }
 }
 let lockRecursion = false;
+let qFromNav = false;
 async function playQueue(list, i) {
+  if (!qFromNav && typeof chorusStarting !== 'undefined' && !chorusStarting) chorusQ = null;   // "Solo estribillos" solo sigue al pasar de canción
+  qFromNav = false;
   queue = list; qi = i;
   let t = list[i]; if (!t || t.missing) return next();
   setCurrentInfo(t);
@@ -1159,14 +1162,15 @@ $('#plShuffle').onclick = () => openPl && shuffleList(openPl.tracks);
 $('#repeatBtn').onclick = () => { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; ls.set('cm_repeat', repeat); renderModes(); toast(REPEAT_LABEL[repeat]); };
 const playable = () => queue.map((t, j) => j).filter(j => !queue[j].missing);
 function next(auto = false) {
-  const idx = playable(); if (!idx.length) return;
+  qFromNav = true;
+  const idx = playable(); if (!idx.length) { qFromNav = false; return; }
   if (shuffle && idx.length > 1) { let j; do { j = idx[Math.floor(Math.random() * idx.length)]; } while (j === qi); return playQueue(queue, j); }
   const after = idx.find(j => j > qi);
   if (after !== undefined) return playQueue(queue, after);
   if (radioOn && auto && !radioBusy) return extendRadio().then(added => { if (added) next(auto); });
   if (repeat === 'all' || !auto) return playQueue(queue, idx[0]);
 }
-function prev() { if (player.currentTime > 3) { player.currentTime = 0; return; } const idx = playable(); const before = idx.filter(j => j < qi).pop(); playQueue(queue, before !== undefined ? before : idx[idx.length - 1]); }
+function prev() { if (player.currentTime > 3) { player.currentTime = 0; return; } qFromNav = true; const idx = playable(); const before = idx.filter(j => j < qi).pop(); playQueue(queue, before !== undefined ? before : idx[idx.length - 1]); }
 async function onEnded() {
   await finishRecording();
   if (battle && !battle.finished) return endTurn();
@@ -2862,7 +2866,7 @@ $('#diagSend').onclick = async () => {
   } catch (e) { toast(e?.message || 'No se pudo enviar el informe'); }
 };
 $('#diagClear').onclick = () => { diagLog = []; localStorage.removeItem('cm_diag'); paintDiag(); toast('Informe borrado'); };
-window.__cmVersion = '3.8';
+window.__cmVersion = '3.9';
 paintDiag();
 setInterval(() => { if (!document.hidden && $('#view-settings')?.classList.contains('active')) paintDiag(); }, 3000);
 window.__cmDiag = { diag, diagReport, get log() { return diagLog; } };
@@ -3536,12 +3540,12 @@ window.__cmTour = { get t() { return battle?.mode === 'torneo' ? battle : null; 
 // 3.7: ideas de la versión hecha con Muse, funcionando de verdad
 // =====================================================================
 // ----- Solo estribillos: 30 segundos de cada canción, empezando por el estribillo -----
-let chorusQ = null, chorusAt = -1, chorusFor = null;
+let chorusQ = null, chorusAt = -1, chorusFor = null, chorusStarting = false;
 const CHORUS_SECS = 30;
 function startChorus(list) {
   const i = (list || []).findIndex(t => !t.missing); if (i < 0) return toast(tr('No hay canciones para escuchar'));
   if (shuffle) setShuffle(false, true);
-  chorusQ = list; chorusFor = null; chorusAt = -1; playQueue(list, i);
+  chorusQ = list; chorusFor = null; chorusAt = -1; chorusStarting = true; playQueue(list, i); chorusStarting = false;
   toast(tr('Solo estribillos: 30 segundos de cada canción'));
 }
 async function seekChorus(t) {
@@ -3655,7 +3659,7 @@ for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#paintCv').a
 $('#paintClear').onclick = () => { paintReady = false; openPaint(); };
 $('#paintMirror').onclick = () => { paintMirror = !paintMirror; $('#paintMirror').setAttribute('aria-pressed', String(paintMirror)); toast(paintMirror ? tr('Espejo activado') : tr('Espejo quitado')); };
 $('#paintSave').onclick = async () => { const blob = await new Promise(r => $('#paintCv').toBlob(r, 'image/png')); window.__lastImg = { name: 'dibujo-ritmo.png', size: blob?.size || 0 }; await saveBlob(blob, 'dibujo-ritmo.png'); };
-window.__cm37 = { get current() { return current; }, startChorus, get chorus() { return { q: !!chorusQ, at: chorusAt, last: window.__cmChorusLast }; }, openTv, openCar, openTwin, openPaint, tasteCode };
+window.__cm37 = { get current() { return current; }, ytEmbedFailed: () => ytEmbedFailed(), get queue() { return queue; }, startChorus, get chorus() { return { q: !!chorusQ, at: chorusAt, last: window.__cmChorusLast }; }, openTv, openCar, openTwin, openPaint, tasteCode };
 
 
 // =====================================================================
@@ -3780,6 +3784,24 @@ function olLeaveRoom() { if (OL.room) OL.rt.remove(OL.room); OL.room = null; OL.
 $('#olLeave').onclick = () => { olLeaveRoom(); olEnterLobby(); };
 $('#olLeaveAll').onclick = () => { olLeaveRoom(); OL.rt?.close(); OL.rt = null; OL.lobby = null; $('#onlineDlg').close(); toast(tr('Desconectado del karaoke en línea')); };
 window.__cmOnline = { OL, openOnline, paintLobby, paintRoom };
+
+// 3.8.1: si YouTube no deja poner un vídeo dentro de la app (lo bloquea su dueño), se prueba otro
+// vídeo de la misma canción (audio oficial, letra...) antes de pasar a la siguiente
+const ytTried = new Map();
+async function ytEmbedFailed() {
+  const t = current;
+  if (!t?.videoId) { toast('YouTube no deja reproducir este vídeo aquí, paso al siguiente'); return next(); }
+  const key = `${t.artist}|${t.title}`; const tried = ytTried.get(key) || new Set([t.videoId]); tried.add(t.videoId); ytTried.set(key, tried);
+  if (tried.size <= 4) {
+    toast(tr('Este vídeo no se puede poner aquí. Busco otra versión de la misma canción...'));
+    try {
+      const alts = await searchYouTubeFree(`${t.artist} ${lyricsTitle(t.title)} audio`, fetch);
+      const alt = alts.find(a => !tried.has(a.videoId) && score(a, t) > 1.5);
+      if (alt && current === t) { const nt = { ...alt, title: t.title, artist: t.artist, artwork: t.artwork || alt.artwork, id: t.id }; queue[qi] = nt; qFromNav = true; return playQueue(queue, qi); }
+    } catch {}
+  }
+  toast('YouTube no deja reproducir esta canción aquí, paso a la siguiente'); next();
+}
 
 // ---------- Arranque ----------
 function netState() { $('#netState').textContent = navigator.onLine ? 'En línea' : 'Sin conexión'; }
@@ -4283,6 +4305,8 @@ $('#micBtn').addEventListener('click', () => setTimeout(() => wakePause(!!engine
 if (isNative()) setTimeout(wakeStart, 1500);
 document.addEventListener('pointerdown', () => wakeStart(), { once: true, capture: true });
 // Al pasar a la 2.9 PATRYCK vuelve a hablar en voz alta (antes venía callado)
+// 3.9: el usuario quiere siempre la canción entera; si el ajuste se quedó apagado, se vuelve a encender una vez
+if (!ls.get('cm_v39', false)) { ls.set('cm_v39', true); const st = settings(); if (st.fullOnly === false) { st.fullOnly = true; ls.set('cm_settings', st); } }
 if (!ls.get('cm_v29', false)) { ls.set('cm_v29', true); ls.set('cm_pvoice', true); }
 paintWake();
 window.__cmWake = { get state() { return { on: wake.on, paused: wake.paused, native: wake.native, awaiting: wake.awaitUntil > Date.now(), duck: duckF }; }, heard: wakeHeard, start: wakeStart, stop: wakeStop };
@@ -4886,7 +4910,7 @@ applyCoversMove();
     else show(['home', 'search', 'playlists', 'downloads', 'karaoke', 'dj'].includes(sv) ? sv : 'home');
   }
 }
-window.__cm = { mediaAction, applyUi, renderTops, renderFollows, get follows() { return follows; }, openWrap, get stats() { return statsSt; }, set stats(v) { statsSt = v; }, fuseNow, renderFuse, giveGift, openSongQr, openBlend, setVol, get volLevel() { return volLevel; }, songFromLink, renderIrr, renderGenres, get giftCfg() { return giftCfg; }, renderStats, renderLibrary, renderForYou, get profile() { return profile; }, get homeFilter() { return homeFilter; }, get history() { return listenHist; }, get streak() { return streak; }, get chips() { return chipsSt; }, playNext, startRadio, openCode, applyCode, playPad, applyPreset, get npStyle() { return npStyle; }, renderHome, homeData, trackListen, updateKeepOn, writeAutoBackup, scheduleAutoBackup, get lookCfg() { return lookCfg; }, openLook, askName, mixer, openMixer, get pbCfg() { return pbCfg; }, applyButtons, songButtons, pHandle, shareSong, songLink, notifySong, goShortcut, setLang, get books() { return books; }, applyBackground, get bgCfg() { return bgCfg; }, syncMedia, setPip, get pipActive() { return pipActive; }, get playlists() { return playlists; }, get games() { return games; }, openNowPlaying, quality, xfade, get crossing() { return crossing; }, eqState: () => eqState, get downloads() { return downloads; }, player, get queue() { return queue; }, get qi() { return qi; }, next, prev, setSleep, sleep, get battle() { return battle; }, get lyricLines() { return lyricLines; }, scorer, engine, playQueue, show };
+window.__cm = { get lastResults() { return lastResults; }, playQueue: (l, i) => playQueue(l, i), mediaAction, applyUi, renderTops, renderFollows, get follows() { return follows; }, openWrap, get stats() { return statsSt; }, set stats(v) { statsSt = v; }, fuseNow, renderFuse, giveGift, openSongQr, openBlend, setVol, get volLevel() { return volLevel; }, songFromLink, renderIrr, renderGenres, get giftCfg() { return giftCfg; }, renderStats, renderLibrary, renderForYou, get profile() { return profile; }, get homeFilter() { return homeFilter; }, get history() { return listenHist; }, get streak() { return streak; }, get chips() { return chipsSt; }, playNext, startRadio, openCode, applyCode, playPad, applyPreset, get npStyle() { return npStyle; }, renderHome, homeData, trackListen, updateKeepOn, writeAutoBackup, scheduleAutoBackup, get lookCfg() { return lookCfg; }, openLook, askName, mixer, openMixer, get pbCfg() { return pbCfg; }, applyButtons, songButtons, pHandle, shareSong, songLink, notifySong, goShortcut, setLang, get books() { return books; }, applyBackground, get bgCfg() { return bgCfg; }, syncMedia, setPip, get pipActive() { return pipActive; }, get playlists() { return playlists; }, get games() { return games; }, openNowPlaying, quality, xfade, get crossing() { return crossing; }, eqState: () => eqState, get downloads() { return downloads; }, player, get queue() { return queue; }, get qi() { return qi; }, next, prev, setSleep, sleep, get battle() { return battle; }, get lyricLines() { return lyricLines; }, scorer, engine, playQueue, show };
 
 $('#onlyDl').checked = ls.get('cm_onlydl', false);
 $('#onlyDl').onchange = e => { ls.set('cm_onlydl', e.target.checked); if ($('#q').value.trim()) $('#searchForm').requestSubmit(); };
